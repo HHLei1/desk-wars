@@ -1,9 +1,15 @@
 extends Node
 
 # Run with --fixed-fps 60. The test bypasses enemy HP to step through waves.
+const TEST_DEVICE := 42
 const Enemy := preload("res://scripts/enemy_base.gd")
 const Main := preload("res://scripts/main.gd")
 @onready var game: Main = $DeskWars
+func _input(event: InputEvent) -> void:
+	# A live mouse on the desktop must not steer the scripted camera.
+	if event.device != TEST_DEVICE and event is InputEventMouseMotion:
+		get_viewport().set_input_as_handled()
+
 func wait_frames(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
@@ -11,7 +17,10 @@ func shot(id: String) -> void:
 	await wait_frames(4)
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png("user://"+id+".png")
+		var dir := ProjectSettings.globalize_path("res://tmp_shots/")
+		DirAccess.make_dir_recursive_absolute(dir)
+		var result := get_viewport().get_texture().get_image().save_png(dir+id+".png")
+		assert(result == OK)
 	print(id, " ",game.hud.mode, " ",game.remaining)
 func click(point: Vector2) -> void:
 	for pressed in [true,false]:
@@ -33,6 +42,8 @@ func key(code: Key) -> void:
 func _ready() -> void:
 	process_mode = PROCESS_MODE_ALWAYS
 	seed(12345)
+	# Synthetic input must keep running when the test window loses focus.
+	game.manage_window_input = false
 	await shot("title")
 	await click(Vector2(790,370))
 	assert(game.hud.choice == 1)
@@ -40,10 +51,14 @@ func _ready() -> void:
 	await click(Vector2(650,610))
 	assert(game.hud.mode=="play")
 	await wait_frames(12)
-	await shot("level1")
+	await shot("opening")
+	await wait_frames(1)
 	var motion := InputEventMouseMotion.new()
+	motion.device = TEST_DEVICE
 	motion.relative = Vector2(12,0)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	get_viewport().push_input(motion,true)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if DisplayServer.get_name()!="headless":
 		assert(absf(game.player.rotation.y)>0)
 	await key(KEY_SPACE)
@@ -59,14 +74,15 @@ func _ready() -> void:
 	await key(KEY_R)
 	assert(game.player.reload_time>0)
 	await key(KEY_2)
-	assert(game.player.slot==1)
-	await wait_frames(8)
+	assert(game.player.slot==1 and game.player.rig.guns[1].visible)
+	await shot("stapler")
+	await wait_frames(4)
 	Input.action_press("shoot")
 	await wait_frames(3)
 	Input.action_release("shoot")
-	assert(GameState.ammo[1]==5)
+	assert(GameState.ammo[1]==5 and game.player.rig.muzzle.light_energy>0)
 	await key(KEY_F)
-	assert(game.player.slash_time>0)
+	assert(game.player.slash_time>0 and game.player.rig.guns[2].visible)
 	await shot("snip")
 	await key(KEY_ESCAPE)
 	assert(game.hud.mode=="pause")
@@ -79,12 +95,22 @@ func _ready() -> void:
 			assert(game.remaining == [[5,8,11],[10,12,1]][level][wave])
 			print("Testing ",level," ",wave," ",game.remaining)
 			await wait_frames(16)
+			if level==0 and wave==0:
+				await wait_frames(87)
+				await shot("level1_combat")
 			if level==1 and wave==2:
+				var elapsed := 0
+				while game.hud.boss.position.distance_to(game.player.position)>8.1 and elapsed<160:
+					await wait_frames(1)
+					elapsed += 1
+				assert(game.hud.boss.rush>0)
+				await shot("level2_boss")
 				game.player.guard=15.0
-				await shot("boss")
-				await wait_frames(480)
+				await wait_frames(480-elapsed)
 				assert(game.remaining>=3)
 			for mob: Enemy in get_tree().get_nodes_in_group("enemy"):
+				if DisplayServer.get_name()!="headless":
+					assert(mob.model.torso and mob.model.frame>=0)
 				mob.take_hit(800,Vector3.ZERO,true,true)
 			await wait_frames(94)
 		if level == 0:

@@ -1,22 +1,40 @@
 shader_type spatial;
-render_mode unshaded;
 uniform vec4 paint : source_color = vec4(1.0);
 uniform bool oak = false;
+uniform float glow = 0.0;
+uniform float flash = 0.0;
 varying vec3 world;
+varying float print_mask;
+
 void vertex(){
 	world = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
 }
+
 void fragment(){
-	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL,0.)).xyz);
-	float d = dot(n,normalize(vec3(-0.48,0.82,0.36)));
-	float band = d > 0.64 ? 1.0 : (d > 0.05 ? 0.78 : 0.48);
-	float dot_pattern = 1.0-smoothstep(0.18,0.28,length(fract(FRAGCOORD.xy/5.)-0.5));
-	float rim = smoothstep(0.76,0.9,1.-abs(dot(NORMAL,VIEW)));
+	vec2 p = FRAGCOORD.xy;
+	vec2 grid = mat2(vec2(.866,.5),vec2(-.5,.866))*p/5.5;
+	float dots = 1.-smoothstep(.16,.29,length(fract(grid)-.5));
+	float hatch = step(.85,fract((p.x+p.y)/9.))+step(.92,fract((p.x-p.y)/12.));
+	print_mask = .38*dots+.14*hatch;
 	vec3 ink = paint.rgb;
 	if(oak){
-		float grain = world.z + 0.022*sin(world.x*1.7 + world.z*3.) + 0.05*sin(world.x*0.5);
-		ink *= 0.95 + 0.045*sin(grain*46.) + 0.07*cos(grain*8.);
-		ink *= mix(0.44,1.,smoothstep(0.,0.012,fract(grain*0.5)));
+		float g = world.z + .04*sin(world.x*.9+world.z*3.) + .06*sin(world.x*.5);
+		ink *= .94+.055*sin(g*46.)+.08*cos(g*8.);
+		ink *= mix(.42,1.,smoothstep(0.,.012,fract(g*.5)));
 	}
-	ALBEDO = ink * band * (1.-0.235*dot_pattern*step(d,0.61)) + rim*0.12;
+	ALBEDO = ink*(1.-print_mask);
+	float rim = smoothstep(.68,.88,1.-abs(dot(NORMAL,VIEW)));
+	EMISSION = ink*glow + vec3(flash) + rim*vec3(.32,.46,.65)*min(1.,length(ink)*2.)*(oak ? 0. : 1.);
+}
+
+void light(){
+	float d = dot(NORMAL,LIGHT);
+	float band = d > .62 ? 1. : (d > .01 ? .65 : 0.);
+	float power = band*ATTENUATION;
+	// Keep the printed shadow tone even when direct light is fully occluded.
+	if (LIGHT_IS_DIRECTIONAL) {
+		DIFFUSE_LIGHT += vec3(.12,.095,.28)*(1.-power);
+	}
+	DIFFUSE_LIGHT += LIGHT_COLOR * power * mix(vec3(.94,.91,1.),vec3(1.09,1.,.92),band)
+		/ (PI*(1.-print_mask*min(1.,power*1.6)));
 }

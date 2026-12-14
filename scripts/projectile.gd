@@ -12,6 +12,9 @@ static func colorize(obj: MeshInstance3D,c: Color) -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = c
+	mat.emission_enabled = true
+	mat.emission = c
+	mat.emission_energy_multiplier = 2.0
 	(obj.mesh as PrimitiveMesh).material = mat
 	obj.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -41,6 +44,11 @@ func launch(enemy: Node3D,player: CharacterBody3D,dir: Vector3,power: float,ring
 		velocity = dir*(17 if power == 24 else 31)
 	if DisplayServer.get_name() == "headless":
 		return
+	var glow := OmniLight3D.new()
+	glow.light_color = Color("ff922b") if shock else Color("ff3044")
+	glow.omni_range = 7. if shock else 2.
+	glow.light_energy = 4. if shock else .8
+	add_child(glow)
 	var visual := MeshInstance3D.new()
 	if shock:
 		var torus := TorusMesh.new()

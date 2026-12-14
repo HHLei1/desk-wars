@@ -11,6 +11,7 @@ var remaining := 0
 var delay := 0.0
 var freeze := 0.0
 var boss_down := false
+var manage_window_input := true
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -23,7 +24,7 @@ func _ready() -> void:
 
 func screen(mode: String) -> void:
 	get_tree().paused = mode != "play"
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mode == "play" else Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if manage_window_input and mode == "play" else Input.MOUSE_MODE_VISIBLE
 	if mode == "play":
 		player.wait_release = Input.is_action_pressed("shoot")
 	hud.show_mode(mode)
@@ -130,7 +131,7 @@ func _input(event: InputEvent) -> void:
 			"help": screen("title")
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and hud != null and hud.mode=="play":
+	if manage_window_input and what == NOTIFICATION_APPLICATION_FOCUS_OUT and hud != null and hud.mode=="play":
 		screen("pause")
 
 func _process(dt: float) -> void:

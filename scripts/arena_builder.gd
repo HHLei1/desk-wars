@@ -3,7 +3,7 @@ extends Node3D
 const TOON := preload("res://shaders/comic_toon.gdshader")
 const OUTLINE := preload("res://shaders/comic_outline.gdshader")
 const COLORS := [Color("2258de"),Color("dc2143"),Color("00ad80")]
-const TITLES := ["ALGEBRA", "HISTORY", "BIOLOGY"]
+const TITLES := ["数学", "历史", "生物"]
 const PAPER := Color("fff2cd")
 const DARK := Color("19203c")
 const GOLD := Color("ffbf28")
@@ -11,6 +11,7 @@ var markers: Array[Marker3D] = []
 var grid := AStarGrid2D.new()
 var edge: int
 var paints := {}
+var lettering := preload("res://scripts/comic_popup.gd").lettering()
 
 func paint(color: Color, outlined: bool=true, wood: bool=false) -> ShaderMaterial:
 	var key := str(color,outlined,wood)
@@ -102,6 +103,7 @@ func model(id: String,p: Vector3,size: Vector3) -> bool:
 func label(words: String,p: Vector3,unit: float,rot: Vector3=Vector3.ZERO) -> void:
 	var tag := Label3D.new()
 	tag.text = words
+	tag.font = lettering
 	tag.pixel_size = unit
 	tag.font_size = 64
 	tag.outline_size = 9
@@ -140,7 +142,9 @@ func ink(x: float,z: float) -> void:
 	area.add_to_group("ink")
 	add_child(area)
 	area.position = Vector3(x,0,z)
-	cylinder(area.position,2.55,0.03,DARK)
+	cylinder(area.position,2.55,0.03,Color("23146d"))
+	luminous(cylinder(area.position,2.61,.017,Color("3565ff")),1.7)
+	fill(area.position+Vector3.UP*.67,Color("337fff"),5.,2.6)
 	for i in 9:
 		var radial := Vector3(cos(i*2.4),0,sin(i*2.4))
 		cylinder(area.position+radial*2.25,0.4+i*0.055,0.028,DARK)
@@ -167,12 +171,7 @@ func bridge() -> void:
 	solid(p,size,false)
 	if model("ruler",p,size):
 		return
-	var ruler := box(p,size,GOLD)
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(1,0.79,0.04,0.78)
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ruler.mesh.material = mat
+	box(p,size,GOLD)
 	for i in 45:
 		var length := 0.86 if i%5 == 0 else 0.4
 		box(Vector3(-4.4+i*0.2,2.41,1.1-length/2),Vector3(0.045,0.025,length),DARK,false)
@@ -185,8 +184,11 @@ func podium() -> void:
 		box(p,Vector3(38,12,0.6),Color("11604f"))
 		for y in [0.45,11.9]:
 			box(Vector3(0,y,-18.6),Vector3(39,0.48,0.65),GOLD)
-		label("FINAL EXAM",Vector3(0,8,-18.6),0.043,Vector3(0,0,0.045))
-		label("E = mc²     /     2 + 2 = 5 ?     /     A+",Vector3(0,5,-18.6),0.023)
+		label("期 末 决 战",Vector3(0,8,-18.6),0.043,Vector3(0,0,0.045))
+		label("今日考题     ２＋２＝５？     请订正！",Vector3(0,5,-18.6),0.023)
+		for i in 3:
+			box(Vector3(9.5+(i-1)*.75,6.7 if i==1 else 8.,-18.6),Vector3(3,.084,.055),PAPER,false).rotation.z = (1-i)*PI/3
+		label("∠ 60°",Vector3(12.3,8.55,-18.6),.016,Vector3(0,0,-.09))
 		for i in 9:
 			box(Vector3(-14+i*0.43,6+sin(i*0.6),-18.6),Vector3(0.6,0.06,0.05),PAPER,false).rotation.z = cos(i*0.6)
 	for side in [-1,1]:
@@ -197,7 +199,7 @@ func podium() -> void:
 		var case_pos := Vector3(side*4,0.7,-8)
 		solid(case_pos,Vector3(5,1.4,2.6))
 		box(case_pos,Vector3(5,1.4,2.6),COLORS[0])
-		label("CHALK",case_pos+Vector3(0,0,1.32),0.016)
+		label("彩色粉笔",case_pos+Vector3(0,0,1.32),0.016)
 		for i in 9:
 			cylinder(case_pos+Vector3(i*0.51-2,0.9,0),0.19,2,PAPER).rotation.x = PI/2
 	var globe := SphereMesh.new()
@@ -211,7 +213,7 @@ func podium() -> void:
 		patch.rotation = Vector3(PI/2,i,0)
 
 func build(level: int) -> void:
-	classroom()
+	classroom(level)
 	edge = 17+level*2
 	grid.region = Rect2i(1-edge,1-edge,2*edge-1,2*edge-1)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -262,20 +264,14 @@ func build(level: int) -> void:
 		for i in 38:
 			box(case_pos+Vector3(-4.42+i*0.235,0.38,-0.91),Vector3(0.12,0.15,0.04),PAPER,false)
 		box(case_pos+Vector3(-3,0.1,-1),Vector3(0.34,0.74,0.13),GOLD).rotation.z = 0.23
-	var env := WorldEnvironment.new()
-	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = Color("87c6f6")
-	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color.WHITE
-	add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48,-30,0)
-	add_child(sun)
+	lighting(level)
 
 # Oversized classroom scenery beyond the playable tabletop.
-func classroom() -> void:
-	var wall := Color("ffdcb3")
+func classroom(level: int) -> void:
+	var pane := ShaderMaterial.new()
+	pane.shader = preload("res://shaders/window.gdshader")
+	pane.set_shader_parameter("dusk",level==1)
+	var wall := Color("8a77ae") if level else Color("e3906c")
 	for side in [-1,1]:
 		box(Vector3(side*44,14,0),Vector3(1,54,88),wall,false)
 		box(Vector3(0,14,side*44),Vector3(88,54,1),wall,false)
@@ -283,14 +279,135 @@ func classroom() -> void:
 			var x := -30+i*20
 			var z: float = side*43.2
 			box(Vector3(x,14,z),Vector3(18,24,0.35),DARK)
-			box(Vector3(x,14,z-side*0.29),Vector3(17,23,0.3),Color("99dbff"))
+			box(Vector3(x,14,z-side*0.29),Vector3(17,23,0.3),Color("99dbff")).mesh.material = pane
 			box(Vector3(x,14,z-side*0.56),Vector3(0.45,24,0.33),PAPER)
 			box(Vector3(x,18,z-side*0.56),Vector3(18,0.43,0.33),PAPER)
 			box(Vector3(x,25,z-side*0.6),Vector3(19,2,1.2),COLORS[0])
 			box(Vector3(side*43,12,x),Vector3(0.4,16,14),COLORS[i%3])
-			label(["Aa","Bb","Cc","Dd"][i],Vector3(side*42.7,12,x),0.11,Vector3(0,-side*PI/2,0))
+			label(["勤","学","善","思"][i],Vector3(side*42.7,12,x),0.11,Vector3(0,-side*PI/2,0))
 	box(Vector3(0,38,0),Vector3(90,1,90),PAPER)
 	for x in [-22,0,22]:
 		for z in [-25,0,25]:
 			box(Vector3(x,36,z),Vector3(15,1,4),DARK)
 			box(Vector3(x,35.4,z),Vector3(14,0.3,3),Color.WHITE)
+	# Keep the surrounding room from eclipsing the tabletop sun.
+	for child in get_children():
+		if child is GeometryInstance3D:
+			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func luminous(obj: MeshInstance3D,energy: float) -> void:
+	var mat := obj.mesh.material.duplicate() as ShaderMaterial
+	mat.set_shader_parameter("glow",energy)
+	obj.mesh.material = mat
+
+func fill(at: Vector3,color: Color,reach: float,energy: float) -> void:
+	var lamp := OmniLight3D.new()
+	add_child(lamp)
+	lamp.position = at
+	lamp.light_color = color
+	lamp.omni_range = reach
+	lamp.light_energy = energy
+
+func spot(at: Vector3,target: Vector3,angle: float,energy: float) -> void:
+	var lamp := SpotLight3D.new()
+	add_child(lamp)
+	lamp.position = at
+	lamp.look_at(target)
+	lamp.light_color = Color("ffbb66")
+	lamp.light_energy = energy
+	lamp.spot_range = 31
+	lamp.spot_angle = angle
+	lamp.spot_attenuation = .62
+	lamp.shadow_enabled = true
+
+func lighting(level: int) -> void:
+	var env := WorldEnvironment.new()
+	var film := Environment.new()
+	env.environment = film
+	add_child(env)
+	film.background_mode = Environment.BG_COLOR
+	film.background_color = Color("272451") if level else Color("ffa471")
+	film.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	film.ambient_light_color = Color("8697fb") if level else Color("adb3fa")
+	film.ambient_light_energy = .26 if level else .37
+	film.tonemap_mode = Environment.TONE_MAPPER_ACES
+	film.glow_enabled = true
+	film.glow_intensity = .67
+	film.fog_enabled = true
+	film.fog_light_color = Color("494983") if level else Color("ffc183")
+	film.fog_density = .007 if level else .0036
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-38 if level else -24,-121,0)
+	sun.light_color = Color("77aeff") if level else Color("ffad64")
+	sun.light_energy = .72 if level else 2.15
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 58
+	add_child(sun)
+	if level:
+		for x in [-12,0,12]:
+			for z in [-13,6]:
+				luminous(box(Vector3(x,11,z),Vector3(8,.18,.6),Color("bfffff")),4.)
+				fill(Vector3(x,10,z),Color("70dbff"),18.,3.)
+		spot(Vector3(-3,13,-7),Vector3(0,6,-18),37,16.)
+		spot(Vector3(4,12,1),Vector3(0,0,-3),38,8.)
+	else:
+		desk_lamp()
+	if DisplayServer.get_name() != "headless":
+		dust(level)
+
+func desk_lamp() -> void:
+	cylinder(Vector3(15,.22,-13),1.81,.45,DARK)
+	var elbow := Vector3(16,6,-13)
+	var cap := Vector3(9,9,-13)
+	for end: Vector3 in [Vector3(15,0,-13),cap]:
+		for z in [-.39,.39]:
+			var bar := box((elbow+end)/2+Vector3(0,0,z),Vector3(.28,end.distance_to(elbow),.24),DARK)
+			bar.rotation.z = atan2(elbow.x-end.x,end.y-elbow.y)
+		cylinder(end,.56,1.25,GOLD).rotation.x = PI/2
+	cylinder(elbow,.58,1.31,GOLD).rotation.x = PI/2
+	var shade := CylinderMesh.new()
+	shade.bottom_radius = 2.25
+	shade.top_radius = .68
+	shade.height = 2.5
+	var hood := shape(shade,cap,paint(Color("ee3724")))
+	hood.rotation.z = -.52
+	var bulb := cap-hood.basis.y*1.32
+	var diffuser := cylinder(bulb,2.11,.12,Color("fff4ac"))
+	diffuser.rotation = hood.rotation
+	luminous(diffuser,4.)
+	spot(bulb-hood.basis.y*.55,Vector3(3,0,-9),36,7.)
+	var shaft := ShaderMaterial.new()
+	shaft.shader = preload("res://shaders/shaft.gdshader")
+	for i in 8:
+		var quad := QuadMesh.new()
+		quad.size = Vector2(1.+(i%3)*2.,39)
+		var ray := shape(quad,Vector3(-9+i*2,7,-15+i*3),shaft)
+		ray.rotation.z = 1.1
+		ray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func dust(level: int) -> void:
+	var motes := GPUParticles3D.new()
+	motes.amount = 1150
+	motes.lifetime = 9.
+	motes.preprocess = 9.
+	motes.visibility_aabb = AABB(Vector3(-22,-6,-22),Vector3(44,24,44))
+	var drift := ParticleProcessMaterial.new()
+	drift.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	drift.emission_box_extents = Vector3(17,5,17)
+	drift.gravity = Vector3(.03,-.076,.021)
+	drift.initial_velocity_min = .12
+	drift.initial_velocity_max = .49
+	drift.spread = 180
+	drift.scale_min = .4
+	drift.scale_max = 1.3
+	motes.process_material = drift
+	var speck := BoxMesh.new()
+	speck.size = Vector3.ONE*.028
+	var mat := StandardMaterial3D.new()
+	mat.emission_enabled = true
+	mat.emission = Color("aeefff") if level else Color("ffdb88")
+	mat.emission_energy_multiplier = 2.
+	speck.material = mat
+	motes.draw_pass_1 = speck
+	motes.position.y = 5
+	add_child(motes)

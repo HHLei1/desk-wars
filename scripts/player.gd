@@ -5,6 +5,7 @@ signal impact
 const ComicText := preload("res://scripts/comic_popup.gd")
 const Shot := preload("res://scripts/projectile.gd")
 var camera := Camera3D.new()
+var rig := preload("res://scripts/viewmodel.gd").new()
 var slot := 0
 var fire_time := 0.0
 var reload_time := 0.0
@@ -40,7 +41,8 @@ func _ready() -> void:
 	add_child(collider)
 	camera.position.y = 1.48
 	camera.fov = 78
-	camera.near = 0.04
+	camera.near = 0.018
+	camera.add_child(rig)
 	add_child(camera)
 	camera.make_current()
 
@@ -82,6 +84,7 @@ func _physics_process(dt: float) -> void:
 				if position.distance_to(enemy.position)<6:
 					enemy.call("repel",position.direction_to(enemy.position)*19)
 	move(dt)
+	rig.update(dt,slot,bob,maxf(0.,reload_time/reload_length),slash_time,guard>0)
 	if Input.is_action_just_pressed("pencil"):
 		switch(0)
 	if Input.is_action_just_pressed("stapler"):
@@ -159,7 +162,7 @@ func fire() -> void:
 	AudioManager.play(gun[0])
 	var eye := camera.global_position
 	var view := camera.global_basis
-	var muzzle := eye-view.z*1.05+view.x*0.38-view.y*0.26
+	var muzzle := rig.fire(slot)
 	var count := 1 if slot == 0 else (8 if GameState.sticker == GameState.DOUBLE else 6)
 	var crit := false
 	for i in count:
@@ -184,7 +187,7 @@ func fire() -> void:
 		impact.emit()
 		AudioManager.play("crit")
 	if slot or GameState.ammo[slot]%3 == 0:
-		var sound := "KA-CLACK!" if slot else ("SNAP!" if GameState.ammo[slot]%2 else "BAM!")
+		var sound := "砰！" if slot else ("咔哒！" if GameState.ammo[slot]%2 else "啪！")
 		ComicText.pop(get_parent(),eye-view.z*4+view.x*1.75-view.y*0.9,sound)
 
 func multiplier() -> float:
@@ -194,7 +197,7 @@ func slash() -> void:
 	slash_time = 0.65
 	reload_time = 0
 	AudioManager.play("snip")
-	ComicText.pop(get_parent(),camera.global_position-camera.global_basis.z*3-basis.x,"SNIP!")
+	ComicText.pop(get_parent(),camera.global_position+camera.global_basis*Vector3(-2.1,.85,-3.2),"咔嚓！")
 	for enemy: Node3D in get_tree().get_nodes_in_group("enemy"):
 		var point := enemy.position+Vector3.UP*float(enemy.get("height"))*0.5
 		var delta_pos := point-camera.global_position

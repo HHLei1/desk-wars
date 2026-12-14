@@ -1,8 +1,9 @@
 shader_type spatial;
-render_mode cull_front, unshaded;
-uniform float width = 0.028;
+render_mode cull_front, unshaded, shadows_disabled;
+uniform float width = .022;
 void vertex(){
-	vec3 dir = length(VERTEX) > 0.0001 ? normalize(VERTEX) : NORMAL;
-	VERTEX += dir * width;
+	vec3 dir = length(VERTEX) > .0001 ? normalize(VERTEX) : NORMAL;
+	// Shared corners receive identical offsets on every adjoining face.
+	VERTEX += width * mix(dir,sign(VERTEX),.46);
 }
-void fragment(){ ALBEDO = vec3(0.004); }
+void fragment(){ ALBEDO = vec3(.004,.002,.012); }

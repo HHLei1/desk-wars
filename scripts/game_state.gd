@@ -1,8 +1,8 @@
 extends Node
 
 const HEROES := [
-	["2B PENCIL", 100, 8.2, "Sketch Dash", 4.0, "Dash, dodge for 0.35s and load 6 rounds."],
-	["ERASER", 135, 7.2, "Erase Guard", 7.0, "Block shots for 2.5s and reflect 50%."],
+	["2B 铅笔", 100, 8.2, "草稿急冲", 4.0, "高速冲刺，无敌 0.35 秒，立即装填 6 发"],
+	["软胶橡皮", 135, 7.2, "擦除护盾", 7.0, "格挡 2.5 秒，反弹 50% 伤害，结束时震退敌人"],
 ]
 const GUNS := [
 	["pencil", 22.0, 2.0, 6.5, 24, 120, 180, 1.05],
@@ -10,12 +10,12 @@ const GUNS := [
 ]
 enum { LEAD, DOUBLE, FAST, MEDIC, MAGNET, QUICK }
 const STICKERS := [
-	["BOLD LEAD", "+25% damage\nwith every weapon"],
-	["TWIN ROW", "Stapler gains 3 slots\nand 2 extra pellets"],
-	["FAST FEET", "+18% speed\n−25% skill cooldown"],
-	["FIRST AID", "+30 max HP\nand full health"],
-	["MAGNET", "Double pickup range\n+5 HP per kill"],
-	["QUICK HANDS", "+35% reload speed\n+15% fire rate"]
+	["2B 加粗铅芯", "所有武器\n伤害提升 25%"],
+	["双排订书钉", "订书机容量增加 3 发\n每次多打出 2 枚钉子"],
+	["草稿飞毛腿", "移速提升 18%\n技能冷却缩短 25%"],
+	["课间满分急救", "生命上限增加 30 点\n立即回满生命"],
+	["强力磁铁贴纸", "拾取范围翻倍\n每次击杀回复 5 点生命"],
+	["神速换弹手法", "换弹速度提升 35%\n射速提升 15%"]
 ]
 const WAVES := [[[5,0,0,0],[5,2,1,0],[6,3,2,0]],[[6,2,2,0],[6,4,2,0],[0,0,0,1]]]
 var hero := 0

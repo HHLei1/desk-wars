@@ -17,7 +17,7 @@ var health: float
 var height: float
 var player: Player
 var arena: Arena
-var sprite: Sprite3D
+var model := preload("res://scripts/stationery.gd").new()
 var age := 0.0
 var flash := 0.0
 var cooldown := 0.0
@@ -46,14 +46,9 @@ func setup(type: int,hero: Player,world: Arena) -> void:
 	shape.shape = cylinder
 	shape.position.y = height/2
 	add_child(shape)
+	add_child(model)
 	if DisplayServer.get_name() != "headless":
-		sprite = Sprite3D.new()
-		sprite.texture = ComicArtFactory.texture("enemy_"+DATA[kind][0])
-		sprite.pixel_size = height/sprite.texture.get_height()
-		sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-		sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-		sprite.position.y = height/2
-		add_child(sprite)
+		model.build(kind)
 	add_to_group("enemy")
 	age = randf()*3
 	cooldown = randf_range(0.3,0.9)
@@ -83,7 +78,7 @@ func _physics_process(dt: float) -> void:
 			rush = 0
 			if kind == BOSS:
 				shoot(position+Vector3.UP*0.15,Vector3.ZERO,true)
-				ComicText.pop(arena,eye,"BAM!")
+				ComicText.pop(arena,eye,"嘭！")
 				attack = 1
 	elif windup>0:
 		windup -= dt
@@ -160,17 +155,16 @@ func _physics_process(dt: float) -> void:
 	var before := position
 	move_and_slide()
 	stuck = stuck+dt if motion.length()>1 and position.distance_to(before)<dt*0.8 else 0.0
-	if not is_instance_valid(sprite):
-		return
-	var step := sin(floor(age*12)*0.86)
-	sprite.position.y = height/2+absf(step)*0.085
-	sprite.scale = Vector3(1+step*0.046,1-step*0.04,1)
-	sprite.modulate = Color(20,20,20) if flash>0 else (Color(2,0.48,0.4) if windup>0 and sin(age*36)>0 else Color.WHITE)
+	if model.torso:
+		# Keep the extended fists clear of the lens at the end of a rush.
+		if kind == BOSS:
+			model.position = -forward*maxf(0.,3.25-distance)
+		model.pose(age,locked if rush>0 else forward,windup>0,rush>0,flash>0)
 
 func charge(seconds: float,dir: Vector3) -> void:
 	windup = seconds
 	locked = dir
-	ComicText.pop(arena,position+Vector3.UP*height,"!",Color("ff3030"))
+	ComicText.pop(arena,position+Vector3.UP*height,"危险！",Color("ff3030"))
 	AudioManager.play("alert")
 
 func shoot(at: Vector3,dir: Vector3,ring: bool=false) -> void:
@@ -192,14 +186,14 @@ func take_hit(amount: float,force: Vector3,crit: bool,finisher: bool) -> void:
 	flash = 0.09
 	push = (push+force*(0.2 if kind==BOSS else 1.0)).limit_length(16)
 	if crit and not has_meta("crit_frame"):
-		ComicText.pop(arena,position+Vector3.UP*height,"CRIT!")
+		ComicText.pop(arena,position+Vector3.UP*height,"暴击！")
 		set_meta("crit_frame",true)
 		call_deferred("remove_meta","crit_frame")
 	if health>0:
 		return
 	GameState.record_kill()
 	AudioManager.play("poof")
-	ComicText.pop(arena,position+Vector3.UP,"POOF!",Color.WHITE)
+	ComicText.pop(arena,position+Vector3.UP,"噗！",Color.WHITE)
 	for i in 2:
 		if finisher or randf() < (0.28 if i==0 else 0.4):
 			var item := Pickup.new()

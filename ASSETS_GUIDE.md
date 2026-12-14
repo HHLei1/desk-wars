@@ -1,6 +1,6 @@
 # Desk Wars asset guide
 
-Import `project.godot` in Godot 4.3 or later and press F5. Choose a character and click **Start Battle**. The **Controls** page lists the bindings. Esc opens sensitivity and volume controls during combat.
+Import `project.godot` in Godot 4.3 or later and press F5. Choose a character and click **开始战斗**. The **操作说明** page lists the bindings. Esc opens sensitivity and volume controls during combat.
 
 The game starts with empty asset folders. To replace a generated asset, copy the file under the matching name below, let the Godot editor finish importing it, then restart the game. File names are lowercase and case sensitive. Remove the file and restart to restore that fallback. Keep the original source files in version control. Godot recreates the local `.godot/` cache.
 
@@ -21,14 +21,12 @@ Export visual geometry only. Leave collisions, cameras and lights out of the GLB
 
 ## Photoshop or Illustrator sprites
 
-Export individual square RGBA PNGs with transparent backgrounds, preferably 512 × 512 in sRGB. Use a dark outline 8–14 pixels wide at that size. Use the same canvas and pivot for every expression or animation frame. Keep feet near the bottom edge and the face in the upper 38% for critical hits. Center the pickup art. Draw first-person weapons diagonally with the tip near the top left and the grip reaching the bottom right.
+Export individual square RGBA PNGs with transparent backgrounds, preferably 512 × 512 in sRGB. Use a dark outline 8–14 pixels wide at that size. Use the same canvas and pivot for every expression or animation frame. Center the pickup art. Enemy and first-person geometry lives in `scripts/stationery.gd` and `scripts/viewmodel.gd` with shared primitives in `scripts/comic_rig.gd`.
 
 All paths below are relative to `assets/sprites/`.
 
 | Set | Files |
 | --- | --- |
-| Weapons | `weapon_pencil.png`, `weapon_stapler.png`, `weapon_scissors_open.png`, `weapon_scissors_closed.png` |
-| Enemies | `enemy_sticky.png`, `enemy_compass.png`, `enemy_sniper.png`, `enemy_boss.png` |
 | Pencil | `portrait_pencil.png`, `portrait_pencil_hurt.png`, `portrait_pencil_low.png` |
 | Eraser | `portrait_eraser.png`, `portrait_eraser_hurt.png`, `portrait_eraser_low.png` |
 | Pickups | `tape.png`, `ammo.png` |
@@ -52,4 +50,4 @@ godot --rendering-method forward_plus --fixed-fps 60 --quit-after 1700 tests/smo
 godot --rendering-method gl_compatibility --fixed-fps 60 --quit-after 1700 tests/smoke.tscn
 ```
 
-Keep the window focused during rendered runs. The smoke test simulates controls, checks wave counts and boss reinforcements, applies scripted damage to clear each wave, then exercises both result screens. Look for `Desk Wars smoke test passed`. Rendered runs also save screenshots in the Godot user data folder for visual review. Headless runs skip sound playback and transient rendering effects.
+The smoke scene disables automatic focus-loss pausing during synthetic input. The smoke test simulates controls, checks wave counts and boss reinforcements, applies scripted damage to clear each wave, then exercises both result screens. Look for `Desk Wars smoke test passed`. Rendered runs also save screenshots in `tmp_shots/` for visual review. Headless runs skip sound playback and transient rendering effects.
