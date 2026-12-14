@@ -1,11 +1,13 @@
 extends Label3D
 
+const BUNDLED_FONT := preload("res://assets/fonts/NotoSansSC.ttf")
+
 static func lettering(weight: int = 800) -> FontVariation:
-	var face := SystemFont.new()
-	face.font_names = PackedStringArray(["PingFang SC", "Hiragino Sans GB", "STHeiti", "Heiti SC", "Microsoft YaHei", "Noto Sans CJK SC"])
-	face.font_weight = weight
 	var variation := FontVariation.new()
-	variation.base_font = face
+	variation.base_font = BUNDLED_FONT
+	var ts := TextServerManager.get_primary_interface()
+	if ts:
+		variation.variation_opentype = {ts.name_to_tag("wght"): weight}
 	variation.fallbacks = [ThemeDB.fallback_font]
 	return variation
 

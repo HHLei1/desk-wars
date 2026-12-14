@@ -40,6 +40,9 @@ shoot={"deadzone":0.5,"events":[Object(InputEventMouseButton,"button_index":1)]}
 slash={"deadzone":0.5,"events":[Object(InputEventMouseButton,"button_index":2),Object(InputEventKey,"physical_keycode":70)]}
 cycle={"deadzone":0.5,"events":[Object(InputEventMouseButton,"button_index":4),Object(InputEventMouseButton,"button_index":5)]}
 
+[gui]
+theme/custom_font="res://assets/fonts/NotoSansSC.ttf"
+
 [rendering]
 renderer/rendering_method.web="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
