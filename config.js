@@ -1,2 +1,2 @@
-// 静态站点上线时填入自己的 wss:// 地址。留空时使用大厅保存的地址。
-window.DESK_WARS_WS = "";
+// 课桌大战公网联机中继服（Cloudflare Workers + Durable Objects）
+window.DESK_WARS_WS = "wss://desk-wars.hhl7ssr.workers.dev";
