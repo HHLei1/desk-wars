@@ -1,0 +1,220 @@
+extends CharacterBody3D
+
+signal defeated
+signal impact
+const ComicText := preload("res://scripts/comic_popup.gd")
+const Shot := preload("res://scripts/projectile.gd")
+var camera := Camera3D.new()
+var slot := 0
+var fire_time := 0.0
+var reload_time := 0.0
+var reload_length := 1.0
+var slash_time := 0.0
+var dash_time := 0.0
+var dash_cooldown := 0.0
+var skill_time := 0.0
+var guard := 0.0
+var immunity := 0.0
+var coyote := 0.0
+var buffer := 0.0
+var dash_dir := Vector3.ZERO
+var recoil := 0.0
+var bob := 0.0
+var hit_time := 0.0
+var critical := false
+var damage_time := 0.0
+var damage_angle := 0.0
+var shake := 0.0
+var slowed := false
+var wait_release := false
+
+func _ready() -> void:
+	collision_layer = 2
+	collision_mask = 1
+	var collider := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.38
+	capsule.height = 1.8
+	collider.shape = capsule
+	collider.position.y = 0.9
+	add_child(collider)
+	camera.position.y = 1.48
+	camera.fov = 78
+	camera.near = 0.04
+	add_child(camera)
+	camera.make_current()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return
+	if event is InputEventMouseMotion:
+		rotate_y(-event.relative.x*GameState.sensitivity)
+		camera.rotation.x = clampf(camera.rotation.x-event.relative.y*GameState.sensitivity,-1.48,1.48)
+	if event.is_action_pressed("cycle"):
+		switch(1-slot)
+
+func switch(next: int) -> void:
+	if slot != next:
+		slot = next
+		reload_time = 0
+		recoil = 0.6
+		AudioManager.play("click")
+
+func _physics_process(dt: float) -> void:
+	if GameState.hp <= 0:
+		return
+	fire_time -= dt
+	dash_cooldown -= dt
+	dash_time -= dt
+	skill_time -= dt
+	slash_time -= dt
+	immunity -= dt
+	hit_time -= dt
+	damage_time -= dt
+	recoil = move_toward(recoil,0,dt*7)
+	shake = move_toward(shake,0,dt*0.7)
+	camera.h_offset = randf_range(-shake,shake)
+	camera.v_offset = randf_range(-shake,shake)
+	if guard > 0:
+		guard -= dt
+		if guard <= 0:
+			for enemy: Node3D in get_tree().get_nodes_in_group("enemy"):
+				if position.distance_to(enemy.position)<6:
+					enemy.call("repel",position.direction_to(enemy.position)*19)
+	move(dt)
+	if Input.is_action_just_pressed("pencil"):
+		switch(0)
+	if Input.is_action_just_pressed("stapler"):
+		switch(1)
+	if Input.is_action_just_pressed("slash") and slash_time <= 0:
+		slash()
+	if reload_time > 0:
+		reload_time -= dt
+		if reload_time <= 0:
+			var amount := mini(GameState.capacity(slot)-GameState.ammo[slot],GameState.stock[slot])
+			GameState.ammo[slot] += amount
+			GameState.stock[slot] -= amount
+		return
+	if slash_time>0.32:
+		return
+	wait_release = wait_release and Input.is_action_pressed("shoot")
+	var trigger := Input.is_action_pressed("shoot") if slot == 0 else Input.is_action_just_pressed("shoot")
+	if Input.is_action_just_pressed("reload") or GameState.ammo[slot] == 0:
+		if GameState.stock[slot]>0 and GameState.ammo[slot]<GameState.capacity(slot):
+			reload_length = GameState.GUNS[slot][7]/(1.35 if GameState.sticker == GameState.QUICK else 1.0)
+			reload_time = reload_length
+			AudioManager.play("reload")
+			return
+	if trigger and not wait_release and fire_time <= 0:
+		if GameState.ammo[slot]>0:
+			fire()
+		elif Input.is_action_just_pressed("shoot"):
+			AudioManager.play("click")
+
+func move(dt: float) -> void:
+	var input := Input.get_vector("left","right","forward","back")
+	var dir := basis*Vector3(input.x,0,input.y)
+	var skill := Input.is_action_just_pressed("skill") and skill_time <= 0
+	if skill:
+		skill_time = GameState.HEROES[GameState.hero][4]*(0.75 if GameState.sticker == GameState.FAST else 1.0)
+		AudioManager.play("skill")
+		if GameState.hero == 1:
+			guard = 2.5
+		else:
+			immunity = 0.35
+			GameState.ammo[slot] = mini(GameState.capacity(slot),GameState.ammo[slot]+6)
+	if (skill and GameState.hero == 0) or (Input.is_action_just_pressed("dash") and dash_cooldown <= 0):
+		dash_dir = dir.normalized() if input.length()>0 else -basis.z
+		dash_time = 0.2 if skill else 0.15
+		dash_cooldown = 0.9
+		if not skill:
+			AudioManager.play("skill")
+	slowed = false
+	for area: Area3D in get_tree().get_nodes_in_group("ink"):
+		if area.overlaps_body(self):
+			slowed = true
+	var speed: float = GameState.HEROES[GameState.hero][2]
+	speed *= 1.18 if GameState.sticker == GameState.FAST else 1.0
+	speed *= 0.65 if slowed else 1.0
+	var motion := dash_dir*30 if dash_time>0 else dir*speed
+	velocity.x = motion.x
+	velocity.z = motion.z
+	coyote = 0.12 if is_on_floor() else coyote-dt
+	buffer = 0.12 if Input.is_action_just_pressed("jump") else buffer-dt
+	velocity.y -= 25*dt
+	if buffer>0 and coyote>0:
+		velocity.y = 9.4
+		coyote = 0
+		buffer = 0
+	move_and_slide()
+	camera.fov = move_toward(camera.fov,91 if dash_time>0 else 78,dt*115)
+	bob += dt*(12 if is_on_floor() and input.length()>0 else 2)
+
+func fire() -> void:
+	var gun: Array = GameState.GUNS[slot]
+	GameState.ammo[slot] -= 1
+	fire_time = 1.0/gun[3]/(1.15 if GameState.sticker == GameState.QUICK else 1.0)
+	recoil = 1
+	shake = 0.026 if slot == 0 else 0.072
+	AudioManager.play(gun[0])
+	var eye := camera.global_position
+	var view := camera.global_basis
+	var muzzle := eye-view.z*1.05+view.x*0.38-view.y*0.26
+	var count := 1 if slot == 0 else (8 if GameState.sticker == GameState.DOUBLE else 6)
+	var crit := false
+	for i in count:
+		var scatter := Vector2.ZERO if i == 0 else Vector2.from_angle(i*2.4)*sqrt(float(i)/count)*0.129
+		var dir := (-view.z+view.x*scatter.x+view.y*scatter.y).normalized()
+		var end := eye+dir*70
+		var result := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye,end,5))
+		if not result.is_empty():
+			end = result.position
+			var body: Node3D = result.collider
+			if body.is_in_group("enemy") and not body.is_queued_for_deletion():
+				var head := end.y-body.position.y > float(body.get("height"))*0.62
+				crit = crit or head
+				if head:
+					GameState.crits += 1
+				var power: float = gun[1]*(gun[2] if head else 1.0)
+				body.call("take_hit",power*multiplier(),dir*(2 if slot == 0 else 5),head,false)
+				hit_time = 0.16
+		Shot.line(get_parent(),muzzle,end,Color("ffeb79"))
+	critical = crit
+	if crit:
+		impact.emit()
+		AudioManager.play("crit")
+	if slot or GameState.ammo[slot]%3 == 0:
+		var sound := "KA-CLACK!" if slot else ("SNAP!" if GameState.ammo[slot]%2 else "BAM!")
+		ComicText.pop(get_parent(),eye-view.z*4+view.x*1.75-view.y*0.9,sound)
+
+func multiplier() -> float:
+	return 1.25 if GameState.sticker == GameState.LEAD else 1.0
+
+func slash() -> void:
+	slash_time = 0.65
+	reload_time = 0
+	AudioManager.play("snip")
+	ComicText.pop(get_parent(),camera.global_position-camera.global_basis.z*3-basis.x,"SNIP!")
+	for enemy: Node3D in get_tree().get_nodes_in_group("enemy"):
+		var point := enemy.position+Vector3.UP*float(enemy.get("height"))*0.5
+		var delta_pos := point-camera.global_position
+		if delta_pos.length()>2.8 or -camera.global_basis.z.dot(delta_pos.normalized())<0.42:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(camera.global_position,point,1)
+		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			enemy.call("take_hit",48*multiplier(),delta_pos.normalized()*12,false,true)
+			hit_time = 0.17
+			critical = false
+
+func hurt(power: float,from: Vector3) -> void:
+	if immunity>0 or guard>0 or GameState.hp<=0:
+		return
+	GameState.hp = maxf(0,GameState.hp-power)
+	damage_time = 0.42
+	immunity = 0.18
+	var local := to_local(from)
+	damage_angle = atan2(local.z,local.x)
+	shake = 0.13
+	AudioManager.play("hurt")
+	if GameState.hp <= 0:
+		defeated.emit()
