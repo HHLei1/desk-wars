@@ -1,3 +1,5 @@
+import { DurableObject } from "cloudflare:workers";
+
 // Cloudflare Worker + Durable Object WebSocket Room Relay for Desk Wars (课桌大战)
 // Protocol matches server/relay.py 100%.
 
@@ -16,15 +18,18 @@ function safeSend(ws, obj) {
   } catch (_) {}
 }
 
-export class RoomHub {
-  constructor(state) {
-    this.state = state;
+export class RoomHub extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
     this.rooms = new Map();
   }
 
   async fetch(request) {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-      return new Response("Desk Wars WebSocket Relay OK", { status: 200 });
+      return new Response("Desk Wars WebSocket Relay OK", {
+        status: 200,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      });
     }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
