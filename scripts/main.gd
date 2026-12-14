@@ -15,6 +15,7 @@ var manage_window_input := true
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	NetManager.game = self
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	hud = Hud.new()
@@ -23,8 +24,10 @@ func _ready() -> void:
 	screen("title")
 
 func screen(mode: String) -> void:
-	get_tree().paused = mode != "play"
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if manage_window_input and mode == "play" else Input.MOUSE_MODE_VISIBLE
+	get_tree().paused = mode != "play" and not (NetManager.active and mode=="pause")
+	if is_instance_valid(player):
+		player.menu = mode != "play"
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if manage_window_input and mode == "play" and not hud.touch.enabled() else Input.MOUSE_MODE_VISIBLE
 	if mode == "play":
 		player.wait_release = Input.is_action_pressed("shoot")
 	hud.show_mode(mode)
@@ -37,9 +40,10 @@ func command(id: String,index: int) -> void:
 		"restart":
 			start_level()
 		"upgrade":
-			GameState.promote(index)
-			start_level()
+			if not NetManager.active or NetManager.uid == NetManager.host:
+				NetManager.stage("next_level",index)
 		"title":
+			NetManager.leave()
 			clear_world()
 			screen("title")
 		"quit":
@@ -70,8 +74,13 @@ func start_level() -> void:
 	player.impact.connect(hitstop)
 	hud.player = player
 	boss_down = false
+	delay = 0
+	remaining = 0
+	if NetManager.active:
+		NetManager.setup()
 	screen("play")
-	wave()
+	if not NetManager.active or (not NetManager.pvp() and NetManager.uid==NetManager.host):
+		wave()
 
 func wave() -> void:
 	delay = 0
@@ -88,11 +97,18 @@ func wave() -> void:
 				pos = Vector3(0,0.1,-10)
 			spawn(kind,pos)
 
-func spawn(kind: int,pos: Vector3) -> void:
+func spawn(kind: int,pos: Vector3,eid := 0) -> void:
 	var mob := Enemy.new()
 	mob.position = pos
 	arena.add_child(mob)
 	mob.setup(kind,player,arena)
+	if NetManager.active:
+		if eid==0:
+			NetManager.serial += 1
+			eid = NetManager.serial
+		mob.puppet = NetManager.uid != NetManager.host
+		mob.net_id = eid
+		NetManager.enemies[eid] = mob
 	mob.died.connect(killed)
 	mob.summon.connect(reinforce)
 	if kind == Enemy.BOSS:
@@ -112,16 +128,22 @@ func killed(kind: int) -> void:
 	if kind == Enemy.BOSS:
 		boss_down = true
 		hud.boss = null
-	if remaining == 0:
+	if remaining == 0 and (not NetManager.active or NetManager.uid == NetManager.host):
 		delay = 1.15
 		AudioManager.play("clear")
 
 func hitstop() -> void:
+	if NetManager.active:
+		return
 	freeze = 0.03
 	Engine.time_scale = 0.12
 
 func lose() -> void:
-	screen("loss")
+	if NetManager.active:
+		NetManager.downed = not NetManager.pvp()
+		player.reset_life()
+	else:
+		screen("loss")
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
@@ -139,7 +161,7 @@ func _process(dt: float) -> void:
 		freeze -= dt/Engine.time_scale
 		if freeze<=0:
 			Engine.time_scale = 1.0
-	if hud.mode!="play":
+	if hud.mode!="play" and not (NetManager.active and hud.mode=="pause"):
 		return
 	GameState.elapsed += dt
 	GameState.streak_time -= dt
@@ -150,4 +172,4 @@ func _process(dt: float) -> void:
 				GameState.wave += 1
 				wave()
 			else:
-				screen("upgrade" if GameState.level == 0 else "win")
+				NetManager.stage("upgrade" if GameState.level == 0 else "win")

@@ -10,6 +10,11 @@ const Y := Color("ffd43b")
 const R := Color("ff3b30")
 const B := Color("1d63ed")
 const MID := Vector2(640,360)
+var touch := preload("res://scripts/touch_controls.gd").new()
+var nick := LineEdit.new()
+var code := LineEdit.new()
+var address := LineEdit.new()
+var copied := 0.
 var mode := ""
 var player: Player
 var boss: Enemy
@@ -30,6 +35,11 @@ func _ready() -> void:
 	heavy = lettering.lettering()
 	heavy.variation_embolden = .5
 	heavy.variation_transform = Transform2D(Vector2(1,0),Vector2(-0.13,1),Vector2.ZERO)
+	add_child(touch)
+	field(nick,Rect2(251,182,352,63),NetManager.nickname,10)
+	field(code,Rect2(663,403,183,69),NetManager.invite,4)
+	code.placeholder_text = "四位房号"
+	field(address,Rect2(330,556,633,57),NetManager.url,256)
 	post.size = size
 	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	post.show_behind_parent = true
@@ -63,7 +73,10 @@ func adjust(value: float,index: int) -> void:
 		AudioManager.volume(value)
 
 func show_mode(next: String) -> void:
+	touch.reset()
 	mode = next
+	for field_node in [nick,code,address]:
+		field_node.visible = mode=="lobby"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE if mode=="play" else Control.MOUSE_FILTER_STOP
 	buttons.clear()
 	if mode == "upgrade":
@@ -73,6 +86,7 @@ func show_mode(next: String) -> void:
 	queue_redraw()
 
 func _process(_dt: float) -> void:
+	copied -= _dt
 	post.visible = mode=="play"
 	if post.visible:
 		post.material.set_shader_parameter("action",1. if player.dash_time>0 else maxf(player.recoil,player.damage_time*2.))
@@ -86,10 +100,7 @@ func _gui_input(event: InputEvent) -> void:
 				accept_event()
 				if item.id != "quit":
 					AudioManager.play("click")
-				if item.id=="pick":
-					choice = item.index
-				else:
-					action.emit(item.id,item.index)
+				activate(item.id,item.index)
 				return
 
 func panel(rect: Rect2,c: Color,shadow: int=5) -> void:
@@ -141,21 +152,28 @@ func _draw() -> void:
 	buttons.clear()
 	if mode == "play":
 		combat()
+		touch.paint()
 		return
-	if mode=="title" or mode=="help":
+	if mode in ["title","help","room","lobby","board"]:
 		background()
 	else:
 		draw_rect(Rect2(0,0,1280,720),Color("071630bb"))
 	match mode:
 		"title": title_page()
+		"lobby": lobby()
+		"room": waiting()
+		"board": board()
 		"pause":
-			panel(Rect2(354,91,572,536),W,10)
-			words("暂停休战！",640,162,62,Y,15,true)
-			words("鼠标灵敏度",505,251,22)
+			panel(Rect2(321,57,638,611),W,10)
+			words("联机设置" if NetManager.active else "暂停休战！",640,124,57,Y,14,true)
+			button(Rect2(348,348,282,55),"触控操作："+["自动","开启","关闭"][touch.mode],"touch")
+			button(Rect2(646,348,282,55),"辅助瞄准："+("开启" if touch.assist else "关闭"),"assist")
+			words("瞄准灵敏度",505,251,22)
 			words("主音量",505,317,22)
-			button(Rect2(407,370,466,60),"继续战斗","play",Y)
-			button(Rect2(407,448,466,60),"重开本关","restart")
-			button(Rect2(407,526,466,60),"返回主菜单","title")
+			button(Rect2(354,438,282 if not NetManager.active else 572,68),"继续战斗","play",Y)
+			if not NetManager.active:
+				button(Rect2(654,438,272,68),"重开本关","restart")
+			button(Rect2(354,536,572,68),"返回主菜单","title")
 		"help":
 			panel(Rect2(230,56,820,606),W,10)
 			words("操作说明",640,124,54,Y,12,true)
@@ -167,6 +185,8 @@ func _draw() -> void:
 			button(Rect2(440,559,400,65),"返回","title",Y)
 		"upgrade": upgrades()
 		"win","loss": results()
+	if mode=="title":
+		touch.paint()
 
 func title_page() -> void:
 	draw_set_transform(Vector2(640,112),-0.055)
@@ -193,15 +213,17 @@ func title_page() -> void:
 			meter(Rect2(x+314,y-10,178,20),hero[j+1]/(135.0 if j==0 else 8.2),R if j==0 else B)
 		words(hero[3]+"   /   "+str(hero[4])+" 秒",x+344,438,23,B,0,true)
 		words(hero[5],x+263,483,20)
-	button(Rect2(100,570,260,76),"操作说明","help")
-	button(Rect2(388,564,504,88),"开始战斗","start",Y,choice)
-	button(Rect2(920,570,256,76),"退出游戏","quit",R)
+	button(Rect2(100,566,287,81),"单人闯关","start",Y,choice)
+	button(Rect2(408,566,287,81),"好友联机","lobby",Y)
+	button(Rect2(716,566,232 if not OS.has_feature("web") else 460,81),"操作说明","help")
+	if not OS.has_feature("web"):
+		button(Rect2(969,566,207,81),"退出游戏","quit",R)
 
 func upgrades() -> void:
 	panel(Rect2(78,94,1124,520),W,10)
 	for i in 13:
 		draw_line(Vector2(89,139+i*37),Vector2(1190,139+i*37),Color("b4d6f5"),2)
-	words("课间强化 · 三选一",640,173,57,Y,14,true)
+	words("等待房主选择全队强化" if NetManager.active and NetManager.uid!=NetManager.host else "课间强化 · 三选一",640,173,57,Y,14,true)
 	for i in 3:
 		var index: int = options[i]
 		var sticker: Array = GameState.STICKERS[index]
@@ -236,7 +258,10 @@ func results() -> void:
 	for i in entries.size():
 		words(entries[i],532,225+i*56,26)
 		draw_line(Vector2(349,254+i*56),Vector2(698,254+i*56),Color("a3caea"),2)
-	button(Rect2(342,539,283,67),"再战一局","start",Y,choice)
+	if NetManager.room.is_empty():
+		button(Rect2(342,539,283,67),"再战一局","start",Y,choice)
+	else:
+		words("联机结算",480,572,28,B)
 	button(Rect2(650,539,283,67),"返回主菜单","title")
 
 func meter(rect: Rect2,fraction: float,c: Color) -> void:
@@ -273,11 +298,19 @@ func combat() -> void:
 		words("墨水减速  −35%",640,429,21,W,6)
 	panel(Rect2(393,16,494,53),W)
 	var stage := "第1关：课桌前线" if GameState.level==0 else "第2关：讲台高地"
-	words("%s  ｜  第 %d/3 波  ｜  剩余敌人：%d"%[stage,GameState.wave+1,remaining],640,42,21,K,0,true)
+	if NetManager.pvp():
+		var t := ceili(NetManager.remaining)
+		var rank := NetManager.ranking().find(NetManager.uid)+1
+		words("第%d名  %d杀  ｜  剩余 %02d:%02d  ｜  目标 10杀"%[rank,NetManager.scores[NetManager.uid][0],floori(t/60.),t%60],640,42,22,K,0,true)
+	else:
+		words("%s  ｜  第 %d/3 波  ｜  剩余敌人：%d"%[stage,GameState.wave+1,remaining],640,42,21,K,0,true)
 	if boss != null:
 		meter(Rect2(377,86,526,34),boss.health/420,R)
 		words("首领 · 黑板擦巨兽",640,102,21,W,5,true)
-	words("%06d"%GameState.score,1169,39,35,Y,9,true)
+	if NetManager.active:
+		online_hud()
+	if not NetManager.pvp():
+		words("%06d"%GameState.score,1169,39,35,Y,9,true)
 	if GameState.streak_time>0 and GameState.chain>1:
 		words(["双杀！","三杀！","势不可挡！"][mini(2,GameState.chain-2)],1147,88,25,W,6,true)
 	if GameState.sticker>=0:
@@ -291,6 +324,10 @@ func combat() -> void:
 	words("%d / %d"%[ceili(GameState.hp),GameState.max_hp()],252,615,21,W,5)
 	panel(Rect2(145,645,213,37),Y if p.skill_time<=0 else B,2)
 	words("[Q]  "+(hero[3] if p.skill_time<=0 else "%.1f 秒"%p.skill_time),252,663,19,K if p.skill_time<=0 else W)
+	if touch.enabled():
+		panel(Rect2(425,619,264,65),W)
+		words("%s   %02d / %d"%[["铅芯","钉匣"][p.slot],GameState.ammo[p.slot],GameState.stock[p.slot]],557,651,26,B,0,true)
+		return
 	panel(Rect2(897,576,354,118),W)
 	words(["铅芯","钉匣"][p.slot],961,614,29,K,0,true)
 	words("%02d"%GameState.ammo[p.slot],1065,614,54,B,0,true)
@@ -299,3 +336,135 @@ func combat() -> void:
 		var active := i==(2 if p.slash_time>0.32 else p.slot)
 		panel(Rect2(906+i*114,651,112,35),Y if active else W,1)
 		words(["[1] 自动铅笔","[2] 订书机","[F] 剪刀斩"][i],962+i*114,668,17)
+
+func field(node: LineEdit,rect: Rect2,value: String,limit: int) -> void:
+	node.position = rect.position
+	node.size = rect.size
+	node.max_length = limit
+	node.text = value
+	node.add_theme_font_override("font",font)
+	node.add_theme_font_size_override("font_size",23)
+	node.add_theme_color_override("font_color",K)
+	node.add_theme_color_override("font_placeholder_color",Color("686877"))
+	node.add_theme_color_override("caret_color",B)
+	node.add_theme_stylebox_override("normal",ComicArtFactory.panel(W))
+	add_child(node)
+
+func activate(id: String,index: int) -> void:
+	match id:
+		"pick": choice = index
+		"touch": touch.mode = (touch.mode+1)%3
+		"assist": touch.assist = not touch.assist
+		"hero":
+			choice = 1-choice
+			if mode=="room":
+				NetManager.send({t="hero",hero=choice,name=NetManager.nickname})
+		"map","mode":
+			if mode=="room" and NetManager.uid!=NetManager.host:
+				return
+			if id=="map":
+				NetManager.level = 1-NetManager.level
+			else:
+				NetManager.mode = "coop" if NetManager.mode=="pvp" else "pvp"
+			if mode=="room":
+				NetManager.send({t="config",level=NetManager.level,mode=NetManager.mode})
+		"create","join":
+			if id=="join" and (code.text.length()!=4 or not code.text.is_valid_int()):
+				NetManager.status = "请输入四位房号"
+				return
+			NetManager.nickname = nick.text.strip_edges() if not nick.text.strip_edges().is_empty() else "文具侠"
+			NetManager.url = address.text.strip_edges()
+			NetManager.connect_room(code.text if id=="join" else "",choice)
+		"copy":
+			var value := NetManager.room
+			if OS.has_feature("web"):
+				value = str(JavaScriptBridge.eval("location.origin + location.pathname"))+"?room="+value
+			DisplayServer.clipboard_set(value)
+			copied = 1.5
+		"battle": NetManager.start()
+		_: action.emit(id,index)
+
+func selectors(y: int) -> void:
+	for i in 2:
+		var x := 154+i*510
+		var title: String = ("合作闯关" if NetManager.mode=="coop" else "好友对战") if i==0 else ["课桌前线","讲台高地"][NetManager.level]
+		if mode=="room" and NetManager.uid!=NetManager.host:
+			words(title,x+230,y+32,28,B,0,true)
+		else:
+			button(Rect2(x,y,458,64),"‹    "+title+"    ›","mode" if i==0 else "map")
+
+func lobby() -> void:
+	words("联机大厅",640,79,74,Y,16,true)
+	button(Rect2(126,49,145,56),"返回","title")
+	panel(Rect2(115,145,1050,507),W,11)
+	words("昵称",202,213,25)
+	button(Rect2(663,181,458,64),"‹    "+GameState.HEROES[choice][0]+"    ›","hero",Y)
+	image("portrait_"+("pencil" if choice==0 else "eraser"),Rect2(699,171,83,78))
+	selectors(277)
+	draw_line(Vector2(154,372),Vector2(1121,372),K,4)
+	button(Rect2(154,402,458,70),"创建房间","create",Y)
+	button(Rect2(868,402,253,70),"加入房间","join",Y)
+	words("合作守住三波攻势  /  对战率先拿下十杀",640,516,21,B)
+	words("联机服务器地址",236,584,21)
+	words(NetManager.status,1049,584,16,B if NetManager.socket else R)
+
+func waiting() -> void:
+	button(Rect2(101,49,166,58),"离开房间","title")
+	words("房间号："+NetManager.room,640,80,66,Y,15,true)
+	button(Rect2(972,49,206,58),"已复制" if copied>0 else ("复制链接" if OS.has_feature("web") else "复制房间号"),"copy")
+	for i in 4:
+		var x := 98+i*275
+		panel(Rect2(x,166,253,258),W)
+		if i>=NetManager.peers.size():
+			words("等待加入…",x+126,294,23,B)
+			continue
+		var id: int = NetManager.peers.keys()[i]
+		var peer: Dictionary = NetManager.peers[id]
+		burst(Vector2(x+126,256),86,Y)
+		image("portrait_"+("pencil" if peer.hero==0 else "eraser"),Rect2(x+53,179,146,138))
+		words(peer.name,x+126,347,21,K,0,true)
+		words(("♛ 房主" if id==NetManager.host else "队员")+" · "+GameState.HEROES[int(peer.hero)][0],x+126,389,21,B)
+	selectors(453)
+	button(Rect2(155,565,313,77),"切换角色","hero")
+	if NetManager.uid==NetManager.host:
+		button(Rect2(498,565,622,77),"开始战斗！","battle",Y)
+	else:
+		words("等待房主开始战斗…",800,603,34,W,7,true)
+
+func online_hud() -> void:
+	var y := 110
+	if NetManager.pvp():
+		for entry: String in NetManager.feed:
+			var width := mini(580,font.get_string_size(entry,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x+34)
+			panel(Rect2(1252-width,y, width,41),Y,3)
+			words(entry,1252-width*.5,y+20,18)
+			y += 50
+		if NetManager.respawn>0:
+			words("%d 秒后重返战场"%ceili(NetManager.respawn),640,276,47,Y,12,true)
+		return
+	for id in NetManager.avatars:
+		var ally = NetManager.avatars[id]
+		panel(Rect2(24,y,253,57),W,3)
+		words(ally.nickname+("  倒地" if ally.downed else ""),150,y+19,18)
+		meter(Rect2(39,y+35,223,15),ally.hp/GameState.HEROES[int(NetManager.peers[id].hero)][1],R)
+		y += 66
+	if NetManager.downed:
+		draw_rect(Rect2(0,0,1280,720),Color(.43,0,.03,.32))
+		words("已倒地！等待队友靠近拉起…",640,245,36,Y,10,true)
+	for id in NetManager.revive:
+		var progress: Array = NetManager.revive[id]
+		if progress[0] and NetManager.uid in [progress[0],id]:
+			words("队友正在拉起你…" if id==NetManager.uid else "正在拉起队友…",640,455,24,W,6)
+			meter(Rect2(450,480,380,22),progress[1]/2.,Y)
+			break
+
+func board() -> void:
+	panel(Rect2(213,56,854,606),W,10)
+	words("对战排行榜",640,138,65,Y,14,true)
+	var y := 211
+	for id in NetManager.ranking():
+		panel(Rect2(270,y,740,68),Y if y==211 else W,3)
+		words(NetManager.peers[id].name,459,y+34,27,K,0,true)
+		words("%d 击杀   /   %d 阵亡"%NetManager.scores[id],828,y+34,25,B)
+		y += 82
+	button(Rect2(422,558,436,66),"返回主菜单","title",Y)

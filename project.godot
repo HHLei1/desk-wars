@@ -7,6 +7,7 @@ config/features=PackedStringArray("4.3", "Forward Plus")
 
 [autoload]
 GameState="*res://scripts/game_state.gd"
+NetManager="*res://scripts/net_manager.gd"
 AudioManager="*res://scripts/audio_manager.gd"
 ComicArtFactory="*res://scripts/comic_art_factory.gd"
 
@@ -21,6 +22,7 @@ window/stretch/aspect="keep"
 3d_physics/layer_2="Player"
 3d_physics/layer_3="Enemy"
 3d_physics/layer_4="Trigger"
+3d_physics/layer_5="RemotePlayer"
 
 [input]
 forward={"deadzone":0.5,"events":[Object(InputEventKey,"physical_keycode":87)]}
@@ -37,3 +39,10 @@ pause={"deadzone":0.5,"events":[Object(InputEventKey,"physical_keycode":4194305)
 shoot={"deadzone":0.5,"events":[Object(InputEventMouseButton,"button_index":1)]}
 slash={"deadzone":0.5,"events":[Object(InputEventMouseButton,"button_index":2),Object(InputEventKey,"physical_keycode":70)]}
 cycle={"deadzone":0.5,"events":[Object(InputEventMouseButton,"button_index":4),Object(InputEventMouseButton,"button_index":5)]}
+
+[rendering]
+renderer/rendering_method.web="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
+lights_and_shadows/directional_shadow/size.web=2048
+lights_and_shadows/directional_shadow/size.mobile=2048

@@ -78,5 +78,5 @@ func record_kill() -> void:
 	chain = chain + 1 if streak_time > 0 else 1
 	streak_time = 2.3
 	score += 100 * mini(5, chain)
-	if sticker == MAGNET:
+	if sticker == MAGNET and hp>0:
 		hp = minf(max_hp(), hp + 5)

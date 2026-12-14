@@ -341,7 +341,7 @@ func lighting(level: int) -> void:
 	sun.light_color = Color("77aeff") if level else Color("ffad64")
 	sun.light_energy = .72 if level else 2.15
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 58
+	sun.directional_shadow_max_distance = 42 if OS.has_feature("web") or OS.has_feature("mobile") else 58
 	add_child(sun)
 	if level:
 		for x in [-12,0,12]:
@@ -387,7 +387,7 @@ func desk_lamp() -> void:
 
 func dust(level: int) -> void:
 	var motes := GPUParticles3D.new()
-	motes.amount = 1150
+	motes.amount = 650 if OS.has_feature("web") or OS.has_feature("mobile") else 1150
 	motes.lifetime = 9.
 	motes.preprocess = 9.
 	motes.visibility_aabb = AABB(Vector3(-22,-6,-22),Vector3(44,24,44))

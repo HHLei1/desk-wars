@@ -16,6 +16,10 @@ var kind: int
 var health: float
 var height: float
 var player: Player
+var puppet := false
+var net_id := 0
+var dest: Vector3
+var facing := Vector3.FORWARD
 var arena: Arena
 var model := preload("res://scripts/stationery.gd").new()
 var age := 0.0
@@ -60,11 +64,25 @@ func _physics_process(dt: float) -> void:
 	flash -= dt
 	cooldown -= dt
 	route_time -= dt
-	var offset := player.position-position
+	if puppet:
+		position = position.lerp(dest,1.-exp(-18.*dt))
+		if model.torso:
+			model.pose(age,facing,windup>0,rush>0,flash>0)
+		return
+	var target: Node3D = player
+	if NetManager.active:
+		var nearest := INF if NetManager.downed else position.distance_to(player.position)
+		for ally in NetManager.avatars.values():
+			var dist := position.distance_to(ally.position)
+			if not ally.downed and dist<nearest:
+				nearest = dist
+				target = ally
+	var offset := target.position-position
 	var distance := offset.length()
 	var forward := Vector3(offset.x,0,offset.z).normalized()
 	var eye := position+Vector3.UP*height*0.63
-	var aim := player.position+Vector3.UP*1.05
+	facing = forward
+	var aim := target.position+Vector3.UP*1.05
 	var query := PhysicsRayQueryParameters3D.create(eye,aim,1)
 	var clear := get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 	var motion := Vector3.ZERO
@@ -72,7 +90,7 @@ func _physics_process(dt: float) -> void:
 		rush -= dt
 		motion = locked*(23 if kind == COMPASS else 18)
 		if distance < (1.35 if kind == COMPASS else 1.85) and clear:
-			player.hurt(DATA[kind][3],position)
+			target.call("hurt",DATA[kind][3],position)
 			rush = 0
 		if rush <= 0 or is_on_wall():
 			rush = 0
@@ -108,7 +126,7 @@ func _physics_process(dt: float) -> void:
 		var dir := forward
 		if not clear or is_on_wall() or stuck>0.16:
 			if route_time<=0:
-				route = arena.waypoint(position,player.position)
+				route = arena.waypoint(position,target.position)
 				route_time = 0.16
 			dir = Vector3(route.x-position.x,0,route.z-position.z).normalized()
 		elif route_time > 0 and position.distance_to(route)>0.4:
@@ -121,7 +139,7 @@ func _physics_process(dt: float) -> void:
 					elif cooldown<=0 and is_on_floor():
 						velocity.y = 4
 					if distance<1.4 and cooldown<=0:
-						player.hurt(10,position)
+						target.call("hurt",10,position)
 						cooldown = 1.05
 					if distance<0.85:
 						dir = Vector3.ZERO
@@ -168,6 +186,7 @@ func charge(seconds: float,dir: Vector3) -> void:
 	AudioManager.play("alert")
 
 func shoot(at: Vector3,dir: Vector3,ring: bool=false) -> void:
+	NetManager.relay({k="e_shot",eid=net_id,p=NetManager.pack(at),dir=NetManager.pack(dir),dmg=DATA[kind][3],ring=ring})
 	var shot := Shot.new()
 	arena.add_child(shot)
 	shot.position = at
@@ -175,12 +194,21 @@ func shoot(at: Vector3,dir: Vector3,ring: bool=false) -> void:
 	AudioManager.play("stapler" if kind == BOSS else "pencil")
 
 func repel(force: Vector3) -> void:
+	if puppet:
+		take_hit(0,force,false,false)
+		return
 	push = force
 	rush = 0
 	windup = 0
 
 func take_hit(amount: float,force: Vector3,crit: bool,finisher: bool) -> void:
 	if health<=0:
+		return
+	if puppet:
+		NetManager.relay({k="hit_e",eid=net_id,dmg=amount,force=NetManager.pack(force),crit=crit,finisher=finisher},NetManager.host)
+		flash = .09
+		if amount>0:
+			ComicText.pop(arena,position+Vector3.UP*height,"暴击！" if crit else str(roundi(amount)))
 		return
 	health -= amount
 	flash = 0.09
@@ -191,11 +219,21 @@ func take_hit(amount: float,force: Vector3,crit: bool,finisher: bool) -> void:
 		call_deferred("remove_meta","crit_frame")
 	if health>0:
 		return
+	var drops := 0
+	for i in 2:
+		if finisher or randf() < (0.28 if i==0 else 0.4):
+			drops |= 1<<i
+	NetManager.relay({k="e_die",eid=net_id,drops=drops})
+	die(drops)
+
+func die(drops: int) -> void:
+	NetManager.enemies.erase(net_id)
+	health = 0
 	GameState.record_kill()
 	AudioManager.play("poof")
 	ComicText.pop(arena,position+Vector3.UP,"噗！",Color.WHITE)
 	for i in 2:
-		if finisher or randf() < (0.28 if i==0 else 0.4):
+		if drops & (1<<i):
 			var item := Pickup.new()
 			arena.add_child(item)
 			item.position = position+Vector3(i-0.5,0.68,0)
@@ -220,3 +258,17 @@ func confetti() -> void:
 		tween.tween_property(piece,"rotation",end,0.4)
 		tween.tween_property(piece,"scale",Vector3.ZERO,0.24).set_delay(0.16)
 		tween.chain().tween_callback(piece.queue_free)
+
+func snapshot() -> Array:
+	var flags := int(windup>0)+2*int(flash>0)+4*int(rush>0)
+	return [net_id,kind,position.x,position.y,position.z,atan2(facing.x,facing.z),health,DATA[kind][1],flags]
+
+func sync(row: Array) -> void:
+	dest = Vector3(row[2],row[3],row[4])
+	facing = Vector3(sin(row[5]),0,cos(row[5]))
+	locked = facing
+	health = row[6]
+	var flags := int(row[8])
+	windup = .1 if flags&1 else 0.
+	flash = .1 if flags&2 else 0.
+	rush = .1 if flags&4 else 0.

@@ -1,63 +1,98 @@
-# AGENTS.md — Desk Wars (Godot 4.3+) Spider-Verse 3D Upgrade Spec
+# AGENTS.md — Desk Wars v2: Online Multiplayer (Co-op & PvP) + Mobile Touch + Web Export Spec
 
-## Core Mandate (User Feedback — MUST HIT 100%)
-1. **TRUE 3D rendered to look like 2D (《蜘蛛侠：平行宇宙 / Spider-Verse》 aesthetic)** — NO flat 2D billboard `Sprite3D` enemies, NO flat 2D HUD-painted weapons!
-   - **First-Person 3D Viewmodel Weapons** mounted to the player's `Camera3D` (using a dedicated SubViewport or near-camera 3D rig with crisp lighting & outline):
-     - **Mechanical Pencil Rifle (自动铅笔)**: True 3D hexagonal yellow barrel, metallic tapered nose cone, graphite lead tip, pocket clip, ribbed dark grip, red top clicker cap, and stylized 3D comic hand gripping it. Animates with **stepped 12fps (Spider-Verse "on twos")** bob, snappy recoil kick, clicker push, and magazine/lead-tube reload tilt!
-     - **Heavy Stapler Shotgun (重型订书机)**: True 3D crimson metal upper jaw + steel anvil base + silver staple channel + spring detail + 3D comic hand. Upper jaw visibly snaps/clamps on fire and hinges open during reload!
-     - **Dual-Blade Scissors Melee (剪刀快斩)**: True 3D twin metallic blades + red handle rings that visibly sweep across screen and snap shut on melee slash!
-   - **True 3D Articulated Stationery Enemies** (no flat `Sprite3D`!):
-     - Every enemy is built from stylized **3D meshes** with comic toon+halftone+outline materials, **real shadow casting**, expressive 3D comic eyes/brows, and **Spider-Verse 12fps stepped animation** (`floor(age * 12.0) / 12.0`):
-       - **便利贴杂兵 (Sticky Note Grunt)**: 3D thick curled sticky-note body (with folded bottom-right corner prism), angry 3D brows & eyes, stubby animated limbs hopping/charging.
-       - **圆规突击兵 (Compass Striker)**: 3D metallic A-frame twin compass legs striding aggressively, blue hinge head + top knob + angry 3D eyes, leans forward & raises needle tips during charge telegraph!
-       - **圆珠笔狙击手 (Ballpoint Sniper)**: 3D red-and-white cylindrical pen body, clip backpack, giant red glowing sniper scope eye + real 3D laser beam.
-       - **黑板擦巨兽 (Chalkboard Crusher Boss)**: Massive 3D wooden-backed felt eraser mech with riveted brass trim, heavy swinging 3D arms, glowing red comic eyes, and ground-slam shockwave!
-   - **Spider-Verse Shader Pipeline (REAL LIGHTING + SHADOWS!)**:
-     - NEVER use `render_mode unshaded` on the main 3D toon shader!
-     - `shaders/comic_toon.gdshader` MUST implement a real Godot 4 `light()` function so ALL meshes receive:
-       - Real `DirectionalLight3D` directional sun + **real-time shadows** (`ATTENUATION`),
-       - Real `SpotLight3D` / `OmniLight3D` (desk lamp, muzzle flash, ink glow, laser glow),
-       - **3-step crisp cel shading** with **warm sunlit highlights & cool violet/indigo comic shadows** (classic Spider-Verse color contrast!),
-       - **Screen-space Ben-Day / Halftone dots** in shadowed areas AND subtle **diagonal comic cross-hatching lines** in deep shadow troughs,
-       - **Strong comic rim lighting** (Fresnel highlight),
-       - Optional procedural oak wood grain (`oak`) or subtle paper grain.
-     - `shaders/comic_outline.gdshader`: Crisp black inverted-hull 3D outline (`render_mode cull_front, unshaded`) with safe normal/vertex extrusion (`length(VERTEX) > 0.0001 ? normalize(VERTEX) : NORMAL`, or hybrid smooth-normal extrusion so boxes, cylinders, and 3D weapons/enemies all have razor-sharp ink outlines without broken gaps!).
-     - Optional subtle Spider-Verse screen-space post-processing overlay (`shaders/comic_post.gdshader` on a full-screen `ColorRect` or CanvasLayer): very subtle edge chromatic aberration (RGB offset near screen edges during high action/damage), subtle halftone paper vignette, and dramatic speed lines during dash!
+## Overview
+Build on top of the existing **true 3D Spider-Verse Desk Wars** Godot 4.3+ codebase (preserve ALL existing 3D viewmodels, 3D articulated enemies, Spider-Verse cel/halftone/outline shaders, golden-hour & dusk lighting, and 100% Simplified Chinese UI!).
 
-2. **DRAMATIC LIGHTING & ATMOSPHERE (光影与氛围感!)**
-   - **WorldEnvironment** MUST enable:
-     - `tonemap_mode = Environment.TONE_MAPPER_ACES` (or FILMIC) for rich comic filmic contrast
-     - `glow_enabled = true` (moderate bloom so sunbeams, muzzle flashes, sniper lasers, pickups, and glowing ink look electric!)
-     - `fog_enabled = true` (atmospheric warm golden haze in Level 1, cool dusty classroom twilight fog in Level 2)
-     - Sky / warm-cool ambient gradient (`ProceduralSkyMaterial` or rich tinted ambient light — NEVER flat sterile white ambient!)
-   - **Level 1: 课桌前线 (Golden Hour Sunset Classroom 放学后的夕阳教室)**:
-     - Dramatic low-angle **warm amber-gold sunset `DirectionalLight3D`** (`shadow_enabled = true`, crisp shadows cast from stacked textbooks, pencil holder, ruler bridge, and enemies across the oak desk!).
-     - **Volumetric-style angled God-Ray Sunbeams** (translucent additive light shafts streaming diagonally from the giant classroom windows onto the desk!).
-     - **Floating sunlit chalk dust motes** (`GPUParticles3D` / animated drifting lit dust particles catching the golden sunbeams!).
-     - **Giant Architect Desk Lamp** standing at one corner casting a warm glowing `SpotLight3D` cone onto the desk!
-     - **Cool blue-indigo spilled ink pools** with subtle emissive rim glow + cool fill `OmniLight3D` creating warm-vs-cool Spider-Verse contrast!
-   - **Level 2: 讲台高地 (Dramatic Dusk / Fluorescent & Podium Spotlight 剧场感讲台)**:
-     - Moody dusk indigo ambiance outside the windows, **overhead cool cyan-white classroom fluorescent strip lights**, plus a **warm dramatic amber spotlight** illuminating the chalkboard & Boss arena, swirling chalk dust particles, and glowing chalk highlights!
-   - **Dynamic Combat Lighting**:
-     - Firing a weapon flashes a brief warm `OmniLight3D` at the muzzle illuminating nearby books and walls!
-     - Enemy sniper laser, boss shockwave, and Eraser Guard shield emit real light & glow!
+Add 4 major production-ready capabilities:
+1. **Online Multiplayer — Co-op (2-4 players) AND PvP (2-4 players)** via Godot 4 native `WebSocketPeer` + 4-digit room code lobby.
+2. **True 3D Remote Player Avatars** (`scripts/remote_player.gd`) rendered with the same Spider-Verse 3D comic aesthetic (2B Pencil / Eraser characters holding 3D weapons, Chinese nameplate, HP bar, revive prompt, stepped 12fps animation, shadows, PvP hitboxes).
+3. **Full Mobile Touch Controls + Aim Assist** (`scripts/touch_controls.gd`) with true multi-touch tracking (`event.index`), floating left joystick, right-screen touch-look + fire-and-drag aiming, comic-styled action buttons, top Pause button, portrait-mode landscape hint, and subtle aim assist.
+4. **WebGL2 (`gl_compatibility`) & Mobile Performance Optimization + Static Web Export Readiness** (`export_presets.cfg`, `server/relay.py`, `server/cloudflare-worker/`).
 
-3. **100% CHINESE UI (全中文界面!)**
-   - Every single user-facing string in Title Menu, Character Cards, Controls/Help, Combat HUD, Wave Banner, Boss Bar, Pause Menu, Upgrade Sticker Modal, Result Screen, and 3D Comic Popups MUST be natural, punchy **Simplified Chinese**!
-   - Examples:
-     - Title: `课桌大战` (small stylish comic subtitle badge `DESK WARS` is fine only as tiny stamp, or pure Chinese `课桌大战 · 教室大乱斗`)
-     - Characters: `2B 铅笔`（「草稿急冲」：高速冲刺并获得 0.35 秒无敌，立刻装填 6 发弹药）、`软胶橡皮`（「擦除护盾」：2.5 秒格挡弹幕并反弹 50% 伤害，结束时震退周围敌人）
-     - Weapons: `[1] 自动铅笔`, `[2] 订书机`, `[F] 剪刀斩`
-     - Controls / Buttons: `开始战斗`, `操作说明`, `退出游戏`, `继续战斗`, `重开本关`, `返回主菜单`, `鼠标灵敏度`, `主音量`, `暂停休战！`, `课间强化 · 三选一`, `考试通过！`, `再接再厉！`, `再战一局`
-     - HUD: `第1关：课桌前线 ｜ 第 1/3 波 ｜ 剩余敌人：5`, `第2关：讲台高地`, `Boss：黑板擦巨兽`, `墨水减速 -35%`, `擦除护盾`, `双杀！/ 三杀！/ 势不可挡！`
-     - Stickers: `2B 加粗铅芯`, `双排订书钉`, `草稿飞毛腿`, `课间满分急救`, `强力磁铁贴纸`, `神速换弹手法`
-     - Results: `通关用时`, `总击杀数`, `暴击次数`, `剩余生命`, `最终得分`, `评定等级`
-     - 3D Comic Popups: `咔哒!`, `砰!`, `暴击!`, `咔嚓!`, `嘭!`, `危险!` (big bold Chinese comic onomatopoeia!)
-   - Font loading in BOTH `hud.gd` and `comic_popup.gd`:
-     - Use a `SystemFont` prioritizing `["PingFang SC", "Hiragino Sans GB", "STHeiti", "Heiti SC", "Microsoft YaHei", "Noto Sans CJK SC"]` as the primary `base_font` (with `ThemeDB.fallback_font` as fallback) so Chinese characters render razor-sharp, bold, and properly aligned everywhere (including 3D `Label3D` popups and chalkboard/book labels!).
+---
 
-## Verification & Compatibility
-- Target **Godot 4.3+** (`Forward Plus` & `GL Compatibility` compatible).
-- Keep all existing gameplay features, balance, `assets/models/*.glb` override hooks, and `tests/smoke.gd` working cleanly.
-- Update `tests/smoke.gd` to ALSO capture rendered screenshots (`title.png`, `level1_combat.png`, `level2_boss.png`) to `/Users/hhl/.gemini/antigravity/brain/5b758a65-15c8-45f6-a147-2bbb68c47bf8/scratch/screenshots/` when running in non-headless mode so we can visually inspect the real 3D Spider-Verse look, lighting, and Chinese UI!
-- Run Godot headless + Forward+ rendered validation (using `/private/tmp/desk-engine/Godot.app/Contents/MacOS/Godot`) and verify ZERO errors/warnings before finishing!
+## 1. Multiplayer Architecture (`scripts/net_manager.gd`, Autoload `NetManager`)
+- **Transport**: Native `WebSocketPeer` (works identically on macOS/Windows desktop AND HTML5/WebGL browser!).
+- **Default Relay URL**:
+  - On Web (`OS.has_feature("web")`), check `JavaScriptBridge.eval("window.DESK_WARS_WS || ''")` first; if empty, fall back to a configurable field in the Lobby UI (defaulting to `ws://127.0.0.1:8787` on desktop and saved/editable in UI).
+  - Also support `?room=4821` URL query parameter on Web (`JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('room') || ''")`) so friends can click a shared link and auto-fill the room code!
+- **Room Protocol (JSON over WebSocket text frames)**:
+  - Client -> Relay:
+    - `{"t":"create","name":"...","hero":0,"mode":"coop","level":0}` -> Relay replies `{"t":"joined","room":"4821","id":1,"host":1,"mode":"coop","level":0,"peers":[...]}`
+    - `{"t":"join","room":"4821","name":"...","hero":0}` -> Relay replies `{"t":"joined",...}` and broadcasts `{"t":"room","room":"4821","host":1,"mode":"coop","level":0,"peers":[...]}` to all peers in room.
+    - `{"t":"config","mode":"coop"|"pvp","level":0|1}` (host updates lobby settings -> broadcast `room`)
+    - `{"t":"hero","hero":0|1,"name":"..."}` (peer updates character/name -> broadcast `room`)
+    - `{"t":"relay","to":0,"data":{...}}` (`to: 0` broadcasts to all OTHER peers in room; `to: <id>` sends to specific peer; relay injects `"from": <sender_id>`).
+    - If host disconnects, relay promotes next peer to host and broadcasts updated `room`.
+- **Game Sync Messages inside `data`**:
+  - `start`: `{"k":"start","mode":"coop"|"pvp","level":0|1,"seed":12345}` — host starts match for everyone.
+  - `p_state` (sent at ~20Hz): `{"k":"p_state","p":[x,y,z],"yaw":f,"pitch":f,"hp":f,"max_hp":f,"slot":0|1,"hero":0|1,"downed":bool,"guard":bool,"dash":bool,"kills":int,"deaths":int}`
+  - `p_fire`: `{"k":"p_fire","slot":0|1,"a":[x,y,z],"b":[x,y,z],"sound":"pencil"|"stapler"}` — plays sound & tracer on remote clients.
+  - `p_slash`: `{"k":"p_slash","p":[x,y,z]}` — plays scissor slash animation/SFX on remote avatar.
+  - **Co-op Mode (`mode == "coop"`)**:
+    - Host runs wave spawning, enemy AI, and authoritative enemy HP; broadcasts `e_snap` at ~15Hz: `{"k":"e_snap","wave":int,"rem":int,"list":[[eid,kind,x,y,z,yaw,hp,max_hp,flags],...]}` where `flags` encodes windup/flash/rush.
+    - Host also broadcasts `e_shot` (sniper/boss projectile spawns) and `e_die` (confetti burst, `噗!` popup, pickup spawn) and `stage` (`upgrade` / `win` / `loss` / `next_level`).
+    - Non-host clients render interpolated 3D enemies (`enemy_base.gd` supports `puppet` mode where `net_id` is synced from host snapshots instead of running local AI!), and when hitting an enemy locally, show immediate hitmarker/sound/popup AND send `{"k":"hit_e","eid":id,"dmg":f,"force":[x,y,z],"crit":bool,"finisher":bool}` to host!
+    - **Co-op Downed & Revive**: When a player hits `0 HP` in Co-op, they enter `downed = true` (cannot shoot/move fast, camera lowers slightly, floating `救命！` indicator). Any living teammate within `3.0m` automatically revives them over `2.0s` (progress bar shown on both HUDs -> sends `{"k":"revived","target":id}` -> revived with 55% HP!). Match fails only if ALL players in the room are downed simultaneously.
+    - When host advances to Level 2 (or after upgrade sticker choice), host starts Level 2 for all peers.
+  - **PvP Mode (`mode == "pvp"`)**:
+    - 2-4 players spawn at separated arena points on Level 1 (`课桌前线`) or Level 2 (`讲台高地`).
+    - **Win Condition**: First to `10` kills OR highest kills when `180s` (3:00) timer expires.
+    - Local bullets & scissors check `Layer 5` (`RemotePlayer`, bit 16, so raycast mask `1 | 4 | 16 = 21`) in PvP mode! On hit, send `{"k":"hit_p","target":peer_id,"dmg":f,"crit":bool,"weapon":"自动铅笔"|"订书机"|"剪刀斩","from":[x,y,z]}`.
+    - Victim receives `hit_p`, applies damage (respecting Eraser Guard shield!), and if killed, increments attacker kill / broadcasts `{"k":"pvp_kill","killer":id,"victim":id,"weapon":"...","crit":bool}` -> shows comic killfeed banner (`玩家A [订书机] 淘汰了 玩家B!`) -> victim respawns after `3.0s` at farthest spawn point with full HP & ammo.
+    - Periodic arena pickups (health tape + ammo box) respawn every `14s` in PvP!
+
+---
+
+## 2. Relay Server Implementations (`server/`)
+1. `server/relay.py`: **Zero-dependency Python 3 standard-library (`asyncio`) RFC 6455 WebSocket room relay** on `0.0.0.0:8787` (so we can run automated 2-player Godot Co-op & PvP integration tests locally right away, and anyone can self-host with `python3 server/relay.py`!).
+2. `server/cloudflare-worker/`: Ready-to-deploy **Cloudflare Worker + Durable Object** WebSocket room relay (`worker.js`, `wrangler.toml`, `README.md`) so the user can deploy a free, global, HTTPS/WSS (`wss://...`) room relay in 1 minute for their static website!
+
+---
+
+## 3. True 3D Remote Player (`scripts/remote_player.gd`)
+- Builds a true 3D stylized Spider-Verse character (`2B 铅笔` yellow hexagonal pencil body with arms/legs/comic eyes, or `软胶橡皮` chunky white/red/blue eraser body with arms/legs/comic eyes) holding a 3D miniature pencil/stapler weapon, using `shaders/comic_toon.gdshader` + `comic_outline.gdshader` and 12fps stepped walk bob!
+- Shows floating Chinese `Label3D` above head with player nickname + HP bar (and pulsing red `救命！靠近拉起` when downed in Co-op!).
+- Shows glowing translucent Eraser Guard bubble when `guard == true`.
+- Has a `StaticBody3D` / `CharacterBody3D` hitbox on `collision_layer = 16` (Layer 5: `RemotePlayer`) active during PvP so bullets/headshots/scissors register cleanly!
+
+---
+
+## 4. Mobile Touch Controls & Aim Assist (`scripts/touch_controls.gd`)
+- Auto-enables on touchscreen (`DisplayServer.is_touchscreen_available()` or receiving any `InputEventScreenTouch`), AND adds a toggle in Pause Menu (`触控操作：自动 / 开启 / 关闭`) plus `辅助瞄准：开启 / 关闭`.
+- **True Multi-Touch Handling** (track `move_finger: int = -1`, `look_finger: int = -1`, `fire_finger: int = -1`):
+  - **Left half of screen**: Floating comic virtual joystick (`deadzone 0.12`, smooth `Vector2` fed into `player.touch_move`).
+  - **Right half open area**: Drag to rotate camera (`yaw` / `pitch` scaled by sensitivity).
+  - **Comic-styled Action Buttons (Bottom-Right & Top-Right)**:
+    - Large red `开火` button: supports **hold to fire + drag finger while holding fire to aim simultaneously**!
+    - `跳跃`, `剪刀`, `换弹`, `技能`, `冲刺`, `切枪` (clear Chinese labels, bold `#111111` borders, active press highlight).
+    - Top-left small `暂停` button (replaces ESC on phones).
+  - **Portrait Orientation Banner**: If viewport height > width on touch/web, display a friendly comic banner `建议横屏游玩，瞄准更顺手！（点击关闭）`.
+- **Subtle Mobile Aim Assist (in `player.gd` when touch/aim_assist active)**:
+  - Soft crosshair slowdown & gentle pull toward enemies/PvP targets within `7°` of screen center while aiming.
+  - Gentle bullet magnetism within `3.5°` cone when firing via touch so mobile FPS feels snappy and fun.
+
+---
+
+## 5. Full Chinese Lobby & Multiplayer UI (`scripts/hud.gd`)
+- Title screen buttons: `单人闯关` | `好友联机` | `操作说明` | `退出游戏` (hide `退出游戏` on Web since browsers cannot quit).
+- **联机大厅 (`lobby` mode)**:
+  - Nickname input (`LineEdit`, defaults to `文具侠-XXXX`), Character selector (`2B 铅笔` / `软胶橡皮`), Mode selector (`合作闯关` / `好友对战`), Map selector (`课桌前线` / `讲台高地`).
+  - `创建房间` button & `房间号输入 + 加入房间` button.
+  - Server address `LineEdit` (collapsible or compact bar at bottom: `联机服务器地址`, auto-populated from `window.DESK_WARS_WS` on Web or `ws://127.0.0.1:8787` locally, with live connection status badge).
+- **房间等待页 (`room` mode)**:
+  - Huge comic Room Code display (`房间号：4821`) + `复制链接 / 复制房间号` button!
+  - List of joined players (up to 4 cards with portrait, nickname, role, host crown).
+  - Host controls to switch mode (`合作闯关 / 好友对战`), switch map (`课桌前线 / 讲台高地`), and click `开始战斗！` (works even with 1 player for testing, or 2-4 players!).
+- **In-Game Multiplayer HUD additions**:
+  - Co-op: Teammate compact HP cards on left + Revive progress bar (`正在拉起队友...`) + Downed screen overlay (`已倒地！等待队友靠近拉起...`).
+  - PvP: Top scoreboard (`第1名 6杀 ｜ 剩余 02:15 ｜ 目标 10杀`), right-side comic Killfeed (last 3 kills), 3-second Respawn countdown banner, and PvP Final Leaderboard screen!
+
+---
+
+## 6. WebGL2 (`gl_compatibility`) & Single-Thread Web Export Readiness
+- Add `export_presets.cfg` configured for Godot 4.3 **Web** export:
+  - `variant/thread_support=false` (single-threaded Web export — works on GitHub Pages, Cloudflare Pages, Vercel, Netlify, iOS Safari, Android Chrome, and WeChat WITHOUT COOP/COEP headers!)
+  - `html/custom_html_shell` or clean `html/head_include` supporting responsive viewport (`user-scalable=no`, `touch-action: none`) and reading `window.DESK_WARS_WS` from `config.js` so the user can change the relay URL without re-exporting Godot!
+- Ensure shaders (`comic_toon.gdshader`, `comic_outline.gdshader`, `comic_post.gdshader`, `shaft.gdshader`, `window.gdshader`, `speed_lines.gdshader`) compile cleanly under **BOTH `forward_plus` AND `gl_compatibility` (WebGL2)**! On `OS.has_feature("web")`, reduce dust particle count slightly and keep shadows crisp & performant for mobile GPUs.
+- Keep `tests/smoke.gd` passing AND add `tests/mp_smoke.gd` + `tests/mp_smoke.tscn` that connects TWO clients to `server/relay.py` and verifies BOTH **Co-op room create/join/enemy sync/revive** AND **PvP room create/join/player damage/killfeed/respawn** AND **TouchControls input wiring** with ZERO errors!

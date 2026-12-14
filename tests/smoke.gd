@@ -48,7 +48,7 @@ func _ready() -> void:
 	await click(Vector2(790,370))
 	assert(game.hud.choice == 1)
 	await click(Vector2(290,350))
-	await click(Vector2(650,610))
+	await click(Vector2(250,610))
 	assert(game.hud.mode=="play")
 	await wait_frames(12)
 	await shot("opening")
@@ -87,7 +87,7 @@ func _ready() -> void:
 	await key(KEY_ESCAPE)
 	assert(game.hud.mode=="pause")
 	await shot("pause")
-	await click(Vector2(650,470))
+	await click(Vector2(750,470))
 	assert(GameState.ammo[0]==24)
 	await check_combat()
 	for level in 2:

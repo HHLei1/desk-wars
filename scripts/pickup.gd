@@ -38,7 +38,7 @@ func _physics_process(dt: float) -> void:
 			collect(player)
 
 func collect(body: Node3D) -> void:
-	if body != player or is_queued_for_deletion():
+	if GameState.hp<=0 or body != player or is_queued_for_deletion():
 		return
 	if healing:
 		if GameState.hp >= GameState.max_hp():
