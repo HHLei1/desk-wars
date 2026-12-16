@@ -7,7 +7,7 @@ from mathutils import Color, Matrix
 
 ASSETS = Path(__file__).resolve().parents[2] / "assets"
 COLORS = dict(ink="171321", paper="FFF3DE", red="cf1829", yellow="ffb718",
-              blue="24D8FF", green="B8F538", purple="264278", steel="bbb7c4", tan="e7b878")
+              blue="24D8FF", cyan="bfffff", fire="ff4725", green="B8F538", purple="264278", steel="bbb7c4", tan="e7b878")
 SIDES = ((-1, "L"), (1, "R"))
 FRONT = (pi / 2, 0, 0)
 
@@ -81,21 +81,55 @@ def face(root, depth, height, scale, kind):
     # Shared local coordinates for the stepped poses. Pupil follows the eyelid.
     mask = pivot(root, "FaceRoot", (0, -depth, height))
     mask.scale = (scale,) * 3
+    boss = kind in ("clock","overlord")
     for s, side in SIDES:
-        h = (.54 if s == 1 else .39) if kind == "note" else .46
-        eye = part(mask, "Eye"+side, "paper", (.237*s, 0, .14), (.43, .24, h*.85), shape="oval")
-        pupil = part(eye, "Pupil"+side, "ink", (-s*.055, -.13, 0), (.145, .071, .205), shape="oval")
-        part(pupil, "Glint"+side, "paper", (-.033, -.034, .047), (.061, .025, .076), shape="oval")
-        brow = pivot(mask, "Brow"+side, (s*.245, -.17, .29))
-        brow.rotation_euler.y = -.42*s
+        scope = kind=="sniper" and s<0
+        w,h = {"note":(.42,.44+s*.08),"can":(.424-s*.053,.37-s*.149),
+               "clip":(.43,.26),"sniper":(.46,.46) if scope else (.36,.138),
+               "cell":(.406,.337)}.get(kind,(.43,.39))
+        eye = pivot(mask,"Eye"+side,(.239*s,0,.128))
+        part(eye,"White","ink" if scope or kind=="cell" else "paper",(0,0,0),(w,.24,h),shape="oval")
+        pupil = pivot(eye,"Pupil"+side,(0 if scope else -s*.055,-.13,0))
+        tint = "fire" if boss or scope else "cyan" if kind=="cell" else "ink"
+        part(pupil,"Iris",tint,(0,0,0),(.29 if scope else .116,.071,h*.56),shape="oval")
+        if scope:
+            part(eye,"Bezel","steel",(0,-.09,0),(.47,.47,.24),FRONT,shape="ring")
+            for angle in (0,pi/2):
+                part(eye,"Reticle","ink",(0,-.18,0),(.34,.016,.019),(0,angle,0))
+        else:
+            part(pupil,"Glint","paper",(-.022,-.034,h*.11),(.044,.018,h*.16),shape="oval")
+        brow = pivot(mask,"Brow"+side,(s*.245,-.176,.128+h*.35+(.08 if scope else 0)))
+        brow.rotation_euler.y = -s*{"clip":.045,"note":.47+.18*s,"can":.4+.21*s,
+                                     "sniper":.11 if scope else .26}.get(kind,.42)
         points = [(-.25,-.048),(.19,-.084),(.29,.073),(-.25,.046)]
-        if kind == "clock":
-            points = [(-.26,-.055),(.12,-.055),(.12,-.11),(.32,0),(.12,.11),(.12,.055),(-.26,.055)]
-        blade(brow, "Stroke"+side, "ink", points if s > 0 else [(-x,z) for x,z in reversed(points)], .075, 0)
-    # Mouth hinge at the upper lip. Stretch the cavity down, keep upper fangs rigid.
-    upper = pivot(mask, "UpperJaw", (0, -.06, -.127))
-    upper.rotation_euler.y = -.105
-    jaw = pivot(upper, "Jaw", (0, 0, 0))
+        if boss:
+            points=[(-.26,-.084),(.18,-.105),(.395,.208),(.112,.081),(-.26,.065)]
+        elif kind=="clip":
+            points=[(-.25,-.068),(.32,-.068),(.32,.084),(-.25,.084)]
+        elif kind=="cell":
+            points=[(-.25,-.06),(.09,-.083),(.056,0),(.35,.088),(-.05,.092),(-.024,.02),(-.25,.065)]
+        elif kind=="can":
+            points=[(-.25,-.05),(.21,-.071),(.32,.15),(.135,.067),(.13,.17),(-.04,.052),(-.25,.08)]
+        blade(brow,"Stroke"+side,"ink",points if s>0 else [(-x,z) for x,z in reversed(points)],.075,0)
+    upper = pivot(mask,"UpperJaw",(0,-.06,-.127))
+    upper.rotation_euler.y = {"can":-.206,"note":.182,"sniper":-.24}.get(kind,0)
+    upper.scale = (1.18,1,1.27) if boss else (1,1,1)
+    jaw = pivot(upper,"Jaw",(0,0,0))
+    if kind=="sniper":
+        blade(jaw,"Smirk","ink",[(-.21,.029),(.1,-.081),(.352,.096),(.11,.003)],.045,0)
+        return
+    if kind in ("clip","cell","note"):
+        n = {"clip":7,"cell":10,"note":5}[kind]
+        part(jaw,"Gape","ink",(0,0,-.102),(.93,.105,.29),bevel=.04)
+        for i in range(n):
+            x = (i-(n-1)/2)*.82/n
+            part(upper,"Tooth","steel" if kind=="cell" else "paper",(x,-.076,-.052),
+                 (.71/n,.047,.187 if kind=="cell" else .096))
+            if kind=="clip":
+                part(jaw,"Chomp","paper",(x,-.073,-.16),(.69/n,.045,.087))
+        if kind=="note":
+            part(jaw,"Tongue","red",(.164,-.073,-.198),(.297,.076,.17),shape="oval")
+        return
     blade(jaw, "Lip", "ink", [(-.421,.045),(-.31,-.19),(-.09,-.254),(.222,-.23),
                               (.36,-.136),(.427,.069),(.12,.007),(-.21,.008)], .09, 0)
     blade(jaw, "Throat", "red", [(-.32,-.009),(-.215,-.17),(.09,-.216),(.283,-.14),(.36,.016)], .03, -.055)
@@ -135,7 +169,7 @@ def export(root, name):
     for obj in list(bpy.context.scene.objects):
         if obj.type != "MESH": continue
         p=obj.parent
-        while p != root and not p.name.startswith(("Arm","Leg","Bell","Clapper")):
+        while p != root and not p.name.startswith(("Arm","Leg","Bell","Clapper","Eye","Brow","Pupil","Jaw")):
             p=p.parent
         groups.setdefault(p,[]).append(obj)
     for p,items in groups.items():
@@ -297,7 +331,7 @@ def blackboard_eraser():
         part(root,"Brace","yellow",(0,0,z),(2.61,1.84,.28),bevel=.065)
         for j in range(6):
             part(root,"Bolt","steel",((j-2.5)*.41,-.927,z),(.133,.069,.133),shape="oval")
-    face(root,.94,2.18,2.14,"eraser")
+    face(root,.94,2.18,2.14,"overlord")
     limbs(root,1.21,2.49,.84,"paper",2.42)
     export(root,"boss_eraser")
 

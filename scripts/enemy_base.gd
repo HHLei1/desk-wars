@@ -57,6 +57,16 @@ func setup(type: int,hero: Player,world: Arena) -> void:
 	age = randf()*3
 	cooldown = randf_range(0.3,0.9)
 
+func _process(_dt: float) -> void:
+	# A dash can cross a body between two network snapshots.
+	if model.torso:
+		var eye := player.camera.global_position-position
+		var inside := Vector2(eye.x,eye.z).length()<spacing()*.67
+		model.visible = not (inside and eye.y>-.35 and eye.y<height+.52)
+
+func spacing() -> float:
+	return 3.8 if kind==BOSS else 1.9
+
 func _physics_process(dt: float) -> void:
 	if health <= 0:
 		return
@@ -79,6 +89,7 @@ func _physics_process(dt: float) -> void:
 				target = ally
 	var offset := target.position-position
 	var distance := offset.length()
+	var horizontal := Vector2(offset.x,offset.z).length()
 	var forward := Vector3(offset.x,0,offset.z).normalized()
 	var eye := position+Vector3.UP*height*0.63
 	facing = forward
@@ -89,7 +100,9 @@ func _physics_process(dt: float) -> void:
 	if rush>0:
 		rush -= dt
 		motion = locked*(23 if kind == COMPASS else 18)
-		if distance < (1.35 if kind == COMPASS else 1.85) and clear:
+		if horizontal<=spacing()+.05 and absf(offset.y)<1.65 and clear:
+			motion = Vector3.ZERO
+			push = -forward*5.
 			target.call("hurt",DATA[kind][3],position)
 			rush = 0
 		if rush <= 0 or is_on_wall():
@@ -124,24 +137,26 @@ func _physics_process(dt: float) -> void:
 			cooldown = 1.65
 	else:
 		var dir := forward
-		if not clear or is_on_wall() or stuck>0.16:
+		var climbing := target.position.y>=Arena.DECK-.12 and kind!=SNIPER
+		if climbing or not clear or is_on_wall() or stuck>0.16:
 			if route_time<=0:
-				route = arena.waypoint(position,target.position)
+				route = arena.upper_waypoint(position,target.position) if climbing else arena.waypoint(position,target.position)
 				route_time = 0.16
 			dir = Vector3(route.x-position.x,0,route.z-position.z).normalized()
 		elif route_time > 0 and position.distance_to(route)>0.4:
 			dir = Vector3(route.x-position.x,0,route.z-position.z).normalized()
-		if clear:
+		if clear and (not climbing or absf(offset.y)<.6):
 			match kind:
 				NOTE:
 					if distance>2:
 						dir = dir.rotated(Vector3.UP,0.16*sin(age*5))
 					elif cooldown<=0 and is_on_floor():
 						velocity.y = 4
-					if distance<1.4 and cooldown<=0:
+					if horizontal<=1.97 and absf(offset.y)<1.55 and cooldown<=0:
+						push = -forward*4.
 						target.call("hurt",10,position)
 						cooldown = 1.05
-					if distance<0.85:
+					if horizontal<=spacing():
 						dir = Vector3.ZERO
 				COMPASS:
 					if distance<7 and cooldown<=0:
@@ -161,23 +176,34 @@ func _physics_process(dt: float) -> void:
 				away.y = 0
 				if away.length()<1.32:
 					motion += away.normalized()*(1.32-away.length())*6
-		if is_on_floor() and (stuck>0.25 or (offset.y>0.65 and distance<4.8)):
+		if is_on_floor() and stuck>0.25 and horizontal>spacing()+.5:
 			velocity.y = 11.6
 			stuck = 0
 	if windup>0:
 		motion = Vector3.ZERO
-	velocity.x = motion.x+push.x
-	velocity.z = motion.z+push.z
+	motion += push
+	motion = separate(player,motion,dt)
+	if NetManager.active:
+		for ally in NetManager.avatars.values():
+			motion = separate(ally,motion,dt)
+	velocity.x = motion.x
+	velocity.z = motion.z
 	velocity.y -= 24*dt
 	push = push.move_toward(Vector3.ZERO,dt*29)
 	var before := position
 	move_and_slide()
 	stuck = stuck+dt if motion.length()>1 and position.distance_to(before)<dt*0.8 else 0.0
 	if model.torso:
-		# Keep the extended fists clear of the lens at the end of a rush.
-		if kind == BOSS:
-			model.position = -forward*maxf(0.,3.25-distance)
 		model.pose(age,locked if rush>0 else forward,windup>0,rush>0,flash>0)
+
+func separate(hero: Node3D,motion: Vector3,dt: float) -> Vector3:
+	if absf(position.y-hero.position.y)>height:
+		return motion
+	var away := position-hero.position
+	away.y = 0
+	var gap := away.length()-spacing()
+	var normal := away.normalized() if away.length_squared()>.0001 else Vector3.RIGHT
+	return motion+normal*maxf(0.,-gap*(14. if gap<0 else 1./dt)-motion.dot(normal))
 
 func charge(seconds: float,dir: Vector3) -> void:
 	windup = seconds

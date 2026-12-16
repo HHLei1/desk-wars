@@ -59,7 +59,7 @@ func pose(slot: int,bob: float,reload_fraction: float,slash: float) -> void:
 	clicker.position.z = tilt*.121-kick*.036
 	jaw.rotation.x = .142*(1.-kick)+tilt*.91
 	var t := clampf((.65-slash)/.33,0.,1.)
-	guns[2].position = Vector3(.38-.76*t,-.27+.21*sin(t*PI),-.78)
-	guns[2].basis = Basis(Vector3.BACK,1.35*t-.43)*Basis(Vector3.RIGHT,1.13)
+	guns[2].position = Vector3(.42-.82*t,-.31+.13*sin(t*PI),-1.02)
+	guns[2].basis = Basis(Vector3.BACK,1.55*t-.68)*Basis(Vector3.RIGHT,1.04)
 	for i in 2:
-		blades[i].rotation.y = (1 if i else -1)*(.49 if t<.48 else .042)
+		blades[i].rotation.y = (-1 if i else 1)*lerpf(.39,.002,smoothstep(.48,.69,t))

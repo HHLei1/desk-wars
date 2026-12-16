@@ -113,7 +113,7 @@ func _ready() -> void:
 		else:
 			await wait_for(func(): return absf(ally.position.z-1.4)<.1,"对战分点出生与同步")
 			await delay(.2)
-			assert(ally.collision_layer==16 and net.supplies.size()==2)
+			assert(ally.collision_layer==16 and net.supplies.size()==8)
 			game.player.fire()
 			await wait_for(func(): return ally.hp==91.,"对战爆头")
 			await shot("pvp")

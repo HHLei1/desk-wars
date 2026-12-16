@@ -9,6 +9,12 @@ var beacon: OmniLight3D
 var frame := -1
 var lit := false
 
+var eyes: Array[Node3D] = []
+var pupils: Array[Node3D] = []
+var brows: Array[Node3D] = []
+var rest: Array[Transform3D] = []
+var jaw: Node3D
+var phase: int
 var hammer: Node3D
 var punk := false
 var stomped := false
@@ -28,7 +34,14 @@ func build(type: int,serial: int) -> void:
 	punk = skin=="enemy_soda_can"
 	torso = Models.mount(self,skin,materials)
 	torso.scale = Vector3.ONE*float({"enemy_sticky_note":.87,"enemy_soda_can":.71,"clip":.81,"enemy_battery":.99,"sniper":1.,"boss_alarm_clock":.72,"boss_eraser":1.}[skin])
+	phase = serial*17
+	jaw = torso.find_child("Jaw",true,false)
 	for side in ["L","R"]:
+		eyes.append(torso.find_child("Eye"+side,true,false))
+		pupils.append(torso.find_child("Pupil"+side,true,false))
+		brows.append(torso.find_child("Brow"+side,true,false))
+		rest.append(brows.back().transform)
+		rest.append(pupils.back().transform)
 		arms.append(torso.find_child("Arm"+side,true,false))
 		legs.append(torso.find_child("Leg"+side,true,false))
 	if kind==SNIPER or kind==BOSS:
@@ -62,6 +75,7 @@ func pose(age: float,dir: Vector3,charging: bool,rushing: bool,hit: bool) -> voi
 		return
 	frame = floori(age*12.)
 	var t := floorf(age*12.)/12.
+	expression(charging,rushing,hit)
 	var stride := sin(t*(6. if kind==BOSS else 11.))
 	if hammer:
 		hammer.rotation.z = sin(t*21.)*(.61 if charging else .24)
@@ -81,3 +95,20 @@ func pose(age: float,dir: Vector3,charging: bool,rushing: bool,hit: bool) -> voi
 			arms[i].rotation.x = -2.3 if charging else (-1.25 if rushing else -.61-swing*.86)
 	if beacon:
 		beacon.light_energy = 3.6 if charging else .65
+
+func expression(charge: bool,roar: bool,hurt: bool) -> void:
+	var beat := frame+phase
+	var chatter := sin(beat*1.47)
+	var dart := sin(floorf(beat/9.)*2.7)*.043
+	for i in 2:
+		var side := i*2.-1.
+		var blink := (beat+i)%47<2 and not (charge or roar)
+		eyes[i].scale.y = (1.32 if i else .16) if hurt else (.08 if blink else 1.)
+		pupils[i].transform = rest[i*2+1]
+		pupils[i].position.x += -side*.031 if charge else dart
+		pupils[i].scale = Vector3.ONE*(.61 if charge or hurt else 1.)
+		brows[i].transform = rest[i*2]
+		brows[i].position.y += .164 if hurt else (-.069 if charge else (.083 if roar else chatter*.011))
+		brows[i].rotation.z += side*(.33 if charge else (.21 if roar else 0.))
+	jaw.scale.y = 1.67 if hurt else (1.84 if roar else (.69+.07*chatter if charge else 1.+.13*chatter))
+	jaw.rotation.z = .26 if hurt else 0.

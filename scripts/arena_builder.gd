@@ -6,9 +6,9 @@ var finishes := {}
 
 const PAPER := Color("fff2cd")
 const DARK := Color("19203c")
+var ramps := []
 var markers: Array[Marker3D] = []
 var grid := AStarGrid2D.new()
-var edge: int
 var lettering := preload("res://scripts/comic_popup.gd").lettering()
 
 func shape(mesh: PrimitiveMesh,p: Vector3,mat: Material) -> MeshInstance3D:
@@ -19,7 +19,7 @@ func shape(mesh: PrimitiveMesh,p: Vector3,mat: Material) -> MeshInstance3D:
 	obj.position = p
 	return obj
 
-func solid(p: Vector3,size: Vector3,block: bool=true,angle: float=0.0) -> void:
+func solid(p: Vector3,size: Vector3,block: bool=true,angle: float=0.0) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	var collision := CollisionShape3D.new()
 	var mesh := BoxShape3D.new()
@@ -36,6 +36,7 @@ func solid(p: Vector3,size: Vector3,block: bool=true,angle: float=0.0) -> void:
 			for z in range(ceili(p.z-size.z/2-0.55),floori(p.z+size.z/2+0.55)+1):
 				if grid.is_in_bounds(x,z):
 					grid.set_point_solid(Vector2i(x,z))
+	return body
 
 func waypoint(p: Vector3,target: Vector3) -> Vector3:
 	var start := Vector2i(roundi(p.x),roundi(p.z))
@@ -44,6 +45,34 @@ func waypoint(p: Vector3,target: Vector3) -> Vector3:
 	if path.size() < 2:
 		return target
 	return Vector3(path[1].x,p.y,path[1].y)
+
+# The ground grid stays open below the high bridges. Once on an incline,
+# follow its centre line and change lanes only at a cross bridge.
+func upper_waypoint(p: Vector3,target: Vector3) -> Vector3:
+	if p.y<DECK-.15:
+		var best := INF
+		var chosen := Vector3.ZERO
+		for ramp in ramps:
+			var foot: Vector3 = ramp[0]
+			var top: Vector3 = ramp[1]
+			var near := Geometry3D.get_closest_point_to_segment(p,foot,top)
+			if p.distance_to(near)<1.3:
+				return top+foot.direction_to(top)
+			var cost := p.distance_to(foot)+top.distance_to(target)*.32
+			if cost<best:
+				best = cost
+				chosen = foot
+		return waypoint(p,chosen)
+	var lane := LANE*signf(p.x)
+	if absf(p.x)<4.6:
+		return Vector3(signf(target.x)*LANE,DECK,0)
+	if p.x*target.x<0 or absf(target.x)<3.5:
+		if absf(p.z)>.65:
+			return Vector3(lane,DECK,0)
+		return Vector3(-lane,DECK,0)
+	if absf(p.z-target.z)>2.:
+		return Vector3(lane,DECK,target.z)
+	return target
 
 func free_cell(cell: Vector2i) -> Vector2i:
 	for radius in 6:
@@ -109,102 +138,141 @@ func holder(x: float,z: float) -> void:
 	solid(p+Vector3.UP,Vector3(2.6,6,2.6))
 	model("cup",Vector3(x,0,z),Vector3(1,.73,1))
 
-func bridge() -> void:
-	var p := Vector3(0,2.31,0)
-	solid(p,Vector3(9,.18,2.2),false)
-	model("ruler",p).rotation.x = .195
+const HALF_X := 26
+const HALF_Z := 34
+const DECK := 4.2
+const LANE := 7.5
+var supply_points := [Vector3(-19,.7,21),Vector3(19,.7,-21),Vector3(19,.7,14),Vector3(-19,.7,-14),
+	Vector3(-LANE,4.95,0),Vector3(LANE,4.95,0),Vector3(LANE+1.9,4.95,19),Vector3(-LANE-1.9,4.95,-19)]
 
-func podium() -> void:
-	model("board",Vector3(0,6,-19))
-	label("期 末 决 战",Vector3(0,8,-18.6),.043,Vector3(0,0,.045))
-	label("今日考题     ２＋２＝５？     请订正！",Vector3(0,5,-18.6),.023)
-	label("∠ 60°",Vector3(12.3,8.55,-18.6),.016,Vector3(0,0,-.09))
-	for side in [-1,1]:
-		var ramp := Vector3(side*7,.97,4.7)
-		solid(ramp,Vector3(3,.24,6),true,.35)
-		var ruler := model("ruler",ramp,Vector3(6./9.,.24/.18,3./2.2))
-		ruler.basis = Basis(Vector3.RIGHT,.35)*Basis(Vector3.UP,PI/2)*Basis.from_scale(ruler.scale)
-		book(Vector3(side*7,1.05,0),Vector3(6,2.1,4),side+1)
-		var case_pos := Vector3(side*4,.7,-8)
-		solid(case_pos,Vector3(5,1.4,2.6))
-		model("podium",case_pos)
-		label("彩色粉笔",case_pos+Vector3(0,0,1.32),.016)
-	model("globe",Vector3(13,0,-11))
-	solid(Vector3(13,2.5,-11),Vector3(3.5,5,3.5))
+func spring(x: float,z: float) -> void:
+	var pad := Area3D.new()
+	pad.collision_layer = 8
+	pad.collision_mask = 2
+	var volume := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(3,.64,3)
+	volume.shape = box
+	pad.add_child(volume)
+	add_child(pad)
+	pad.position = Vector3(x,.2,z)
+	model("spring",Vector3(x,0,z))
+	pad.body_entered.connect(func(body: Node3D):
+		if body.has_method("bounce"):
+			body.call("bounce")
+	)
+
+func walkway(a: Vector3,b: Vector3,width: float) -> void:
+	# Endpoints describe the walkable top, including the flush ramp foot.
+	var length := a.distance_to(b)
+	var along := a.direction_to(b)
+	var normal := along.cross(Vector3.UP).cross(along).normalized()
+	if b.y<0:
+		ramps.append([b,a])
+		# Reserve the low portion against sideways entries from the ground.
+		for i in range(2,8):
+			var at := b-along*i
+			for j in range(-2,3):
+				var cell := at+along.cross(normal).normalized()*j
+				grid.set_point_solid(Vector2i(roundi(cell.x),roundi(cell.z)))
+	var frame := Basis(along,normal,along.cross(normal))
+	var center := (a+b)*.5-normal*.09
+	var body := solid(center,Vector3(length,.18,width),false)
+	body.basis = frame
+	model("ruler",center).basis = frame*Basis.from_scale(Vector3(length/9.,1,width/2.2))
+
+func fortress(side: int,level: int) -> void:
+	var x := side*LANE
+	for z in [-19,0,19]:
+		var width := 8. if z==-19 else 6.
+		solid(Vector3(x,DECK/2,z),Vector3(width,DECK,6))
+		for i in 4:
+			var p := Vector3(x,(i+.5)*1.05,z)
+			model("book"+str(posmod(i+z+level,3)),p,Vector3(1,.875,width/4.5),-side*PI/2+.032*sin(i*4.+side))
+		if z:
+			var sign_z := signf(z)
+			walkway(Vector3(x,DECK,sign_z*3),Vector3(x,DECK,sign_z*16),3.4)
+			walkway(Vector3(x,DECK,sign_z*22),Vector3(x,-.035,sign_z*31),3.6)
+	walkway(Vector3(side*10.5,DECK,0),Vector3(side*20,-.035,0),3.8)
+	spring(side*13.8,-19)
+	spring(side*12.8,19)
+	spring(side*3.6,6)
+	ink(side*8,-7)
+	holder(side*16,side*10)
+	holder(side*21,-side*24)
+	book(Vector3(side*16,.65,-side*11),Vector3(5,1.3,3),level)
+	book(Vector3(side*3,.64,-27),Vector3(3,1.28,2.5),2)
+	var box := Vector3(side*21,.7,side*18)
+	solid(box,Vector3(5,1.4,2.6))
+	model("podium",box)
+	label("彩色粉笔",box+Vector3(0,0,1.32),.016)
+	var rubber := Vector3(side*16,.74,side*24)
+	solid(rubber,Vector3(4,1.48,2.6))
+	model("rubber_box",rubber)
 
 func build(level: int) -> void:
 	classroom(level)
-	edge = 17+level*2
-	grid.region = Rect2i(1-edge,1-edge,2*edge-1,2*edge-1)
+	grid.region = Rect2i(1-HALF_X,1-HALF_Z,2*HALF_X-1,2*HALF_Z-1)
 	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	grid.update()
-	var size := Vector3(edge*2,1,edge*2)
-	solid(Vector3.DOWN*0.5,size,false)
+	var size := Vector3(HALF_X*2,1,HALF_Z*2)
+	solid(Vector3.DOWN*.5,size,false)
 	model("desk",Vector3.DOWN*.5,size/Vector3(34,1,34))
-
 	for side in [-1,1]:
 		for axis in 2:
-			var wall := Vector3(side*(edge+0.5),5,0) if axis else Vector3(0,5,side*(edge+0.5))
-			solid(wall,Vector3(1,10,edge*2) if axis else Vector3(edge*2,10,1),false)
-			# Keep a low lip along the sight lines to the monitor and window.
+			var span := float(HALF_Z if axis else HALF_X)*2.
+			var wall := Vector3(side*(HALF_X+.5),6,0) if axis else Vector3(0,6,side*(HALF_Z+.5))
+			solid(wall,Vector3(1,12,span) if axis else Vector3(span,12,1),false)
 			if (not axis and side==-1) or (axis and side==1):
-				if not level or axis:
-					model("wall",wall-Vector3.UP*4.75,Vector3(.91,.5,edge*2) if axis else Vector3(edge*2,.5,.91))
+				model("wall",wall-Vector3.UP*5.75,Vector3(.91,.5,span) if axis else Vector3(span,.5,.91))
 				continue
-			for i in 10:
-				var unit := edge*.2
+			for i in 16:
+				var unit := span/16.
 				var h := 3.8+sin(i*1.42)*1.3
-				var offset := (i-4.5)*unit
+				var offset := (i-7.5)*unit
 				var pos := Vector3(wall.x,h/2,offset) if axis else Vector3(offset,h/2,wall.z)
-				var volume := Vector3(h,unit,1)
-				var binding := model("book"+str(i%3),pos,volume/Vector3(6,1.2,4.5))
+				var binding := model("book"+str(i%3),pos,Vector3(h,unit,1)/Vector3(6,1.2,4.5))
 				binding.rotation = Vector3(0,PI/2 if axis else PI,PI/2)
-
-		holder(side*13,side*9)
-		for i in 8:
+		fortress(side,level)
+		for x in [-23,-17,-12,-3,3,12,17,23]:
 			var marker := Marker3D.new()
 			add_child(marker)
-			marker.position = Vector3(-10.5+i*3,0.1,side*(edge-3))
+			marker.position = Vector3(x,.1,side*31)
 			markers.append(marker)
+	walkway(Vector3(-4.5,DECK,0),Vector3(4.5,DECK,0),2.6)
 	if level:
-		podium()
-	else:
-		for side in [-1,1]:
-			for i in 2:
-				solid(Vector3(side*7,.6+i*1.2,0),Vector3(6,1.2,4.5))
-			# Three slimmer volumes share the original platform footprint.
-			for i in 3:
-				var yaw: float = -side*PI/2+.049*sin(i*4.+side)
-				model("book"+str(i),Vector3(side*7,.4+i*.8,0),Vector3(.75,2./3.,6./4.5),yaw)
-			book(Vector3(side*7,0.59,3.6),Vector3(4,1.18,2.7),0)
-			book(Vector3(side*3,0.64,-9),Vector3(4,1.28,2.5),2)
-			ink(side*9,-side*6)
-		bridge()
-	# A zippered pencil case along the back edge.
-	var case_pos := Vector3(0,0.76,edge-0.84)
+		model("board",Vector3(0,7,-35),Vector3.ONE*1.23)
+		label("期 末 决 战",Vector3(0,9,-34.5),.052,Vector3(0,0,.045))
+		label("今日考题     ２＋２＝５？     请订正！",Vector3(0,5,-34.5),.031)
+		model("globe",Vector3(19,0,-14))
+		solid(Vector3(19,2.5,-14),Vector3(3.5,5,3.5))
+		walkway(Vector3(-3.5,DECK,-19),Vector3(3.5,DECK,-19),3.)
+		ink(-7.5,12)
+		ink(7.5,12)
+	var case_pos := Vector3(0,.76,HALF_Z-.84)
 	solid(case_pos,Vector3(9,1.52,1.68))
 	model("case",case_pos)
 	lighting(level)
 
-func classroom(level: int) -> void:
+func classroom(_level: int) -> void:
 	for side in [-1,1]:
-		model("wall",Vector3(0,8,side*28),Vector3(62,32,1))
-	model("wall",Vector3(-29,8,0),Vector3(1,32,56))
-	model("wall",Vector3(21,-4,0),Vector3(1,8,56))
-	model("wall",Vector3(0,-.65,0),Vector3(54,1,55))
-	model("wall",Vector3(0,24,0),Vector3(60,1,60))
-	model("window",Vector3(20.3,0,0),Vector3(1.41,1.21,1),-PI/2)
-	model("posters",Vector3(-4,9.63,-27.25),Vector3.ONE*1.34)
-	model("wall",Vector3(0,.65,-22.7),Vector3(41,1.3,11.4))
-	model("wall",Vector3(8,1.62,-21),Vector3(5,.64,4))
-	model("monitor",Vector3(-15,1.3,-23),Vector3.ONE*.89,.85)
-	model("keyboard",Vector3(-14,1.31,-18.3),Vector3(1.03,.91,.37),.08)
-	var fan := model("fan",Vector3(8,1.94,-21),Vector3.ONE*.76,-.71)
+		model("wall",Vector3(0,12,side*51),Vector3(98,48,1))
+	model("wall",Vector3(-44,12,0),Vector3(1,48,102))
+	model("wall",Vector3(32,-4,0),Vector3(1,8,102))
+	model("wall",Vector3(0,-.65,0),Vector3(84,1,102))
+	model("wall",Vector3(0,36,0),Vector3(96,1,102))
+	model("window",Vector3(31,0,0),Vector3(2.52,1.81,1),-PI/2)
+	model("posters",Vector3(-6,16,-50.25),Vector3.ONE*2.18)
+	model("wall",Vector3(0,1,-42.5),Vector3(65,2,17))
+	model("wall",Vector3(13,2.5,-40),Vector3(8,1,7))
+	model("monitor",Vector3(-23,2,-44),Vector3.ONE*1.49,.85)
+	model("keyboard",Vector3(-21,2.01,-36.4),Vector3(1.65,1.45,.53),.08)
+	var fan := model("fan",Vector3(13,3,-40),Vector3.ONE*1.26,-.71)
 	rotor = fan.find_child("FanBlades",true,false)
-	model("soda_cup",Vector3(8,0,22))
-	model("speaker",Vector3(-12,0,22),Vector3.ONE*1.4,PI)
-	model("speaker",Vector3(14,0,22),Vector3.ONE*1.4,PI)
-	model("lamp",Vector3(-22,0,8),Vector3.ONE*.86,PI)
+	model("soda_cup",Vector3(12,0,41),Vector3.ONE*1.6)
+	for x in [-19,22]:
+		model("speaker",Vector3(x,0,41),Vector3.ONE*2.2,PI)
+	model("lamp",Vector3(-34,0,13),Vector3.ONE*1.36,PI)
 
 func fill(at: Vector3,color: Color,reach: float,energy: float) -> void:
 	var lamp := OmniLight3D.new()
@@ -261,7 +329,7 @@ func lighting(level: int) -> void:
 			for z in [-13,6]:
 				model("strip",Vector3(x,11,z))
 				fill(Vector3(x,10,z),Color("70dbff"),18.,3.)
-		spot(Vector3(-3,13,-7),Vector3(0,6,-18),37,16.)
+		spot(Vector3(-3,16,-22),Vector3(0,7,-34),37,16.)
 		spot(Vector3(4,12,1),Vector3(0,0,-3),38,8.)
 	else:
 		desk_lamp()
@@ -269,7 +337,7 @@ func lighting(level: int) -> void:
 		dust(level)
 
 func desk_lamp() -> void:
-	spot(Vector3(-23,13,8),Vector3(-11,0,6),36,6.)
+	spot(Vector3(-34,20,13),Vector3(-11,0,6),36,6.)
 	fill(Vector3(7,7,-8),Color("ffb378"),26.,1.8)
 
 	var shaft := ShaderMaterial.new()
@@ -286,10 +354,10 @@ func dust(level: int) -> void:
 	motes.amount = 650 if OS.has_feature("web") or OS.has_feature("mobile") else 1150
 	motes.lifetime = 9.
 	motes.preprocess = 9.
-	motes.visibility_aabb = AABB(Vector3(-22,-6,-22),Vector3(44,24,44))
+	motes.visibility_aabb = AABB(Vector3(-30,-6,-38),Vector3(60,24,76))
 	var drift := ParticleProcessMaterial.new()
 	drift.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	drift.emission_box_extents = Vector3(17,5,17)
+	drift.emission_box_extents = Vector3(26,5,34)
 	drift.gravity = Vector3(.03,-.076,.021)
 	drift.initial_velocity_min = .12
 	drift.initial_velocity_max = .49

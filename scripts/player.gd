@@ -160,6 +160,16 @@ func move(dt: float) -> void:
 	speed *= 1.18 if GameState.sticker == GameState.FAST else 1.0
 	speed *= 0.65 if slowed else 1.0
 	var motion := dash_dir*30 if dash_time>0 else dir*speed
+	if dash_time<=0:
+		for enemy in get_tree().get_nodes_in_group("enemy"):
+			if enemy.is_queued_for_deletion() or absf(position.y-enemy.position.y)>enemy.height:
+				continue
+			var away: Vector3 = position-enemy.position
+			away.y = 0
+			var gap: float = away.length()-enemy.spacing()
+			var outward := away.normalized()
+			var limit := -gap*(12. if gap<0 else 1./dt)
+			motion += outward*maxf(0.,limit-motion.dot(outward))
 	velocity.x = motion.x
 	velocity.z = motion.z
 	coyote = 0.12 if is_on_floor() else coyote-dt
@@ -187,15 +197,20 @@ func fire() -> void:
 	if (touch_fire or actions.has("fire")) and NetManager.game.hud.touch.assist:
 		forward = aim(3.5)
 	var count := 1 if slot == 0 else (8 if GameState.sticker == GameState.DOUBLE else 6)
+	var hits := []
 	var crit := false
 	for i in count:
 		var scatter := Vector2.ZERO if i == 0 else Vector2.from_angle(i*2.4)*sqrt(float(i)/count)*0.129
 		var dir := (forward+view.x*scatter.x+view.y*scatter.y).normalized()
-		var end := eye+dir*70
+		var end := eye+dir*90
+		var surface := 0
+		var normal := Vector3.ZERO
 		var result := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye,end,21 if NetManager.pvp() else 5))
 		if not result.is_empty():
 			end = result.position
+			normal = result.get("normal",Vector3.ZERO)
 			var body: Node3D = result.collider
+			surface = 2 if body.is_in_group(target_group()) else 1
 			if body.is_in_group(target_group()) and not body.is_queued_for_deletion():
 				var head := end.y-body.position.y > float(body.get("height"))*0.62
 				crit = crit or head
@@ -204,9 +219,9 @@ func fire() -> void:
 				var power: float = gun[1]*(gun[2] if head else 1.0)
 				body.call("take_hit",power*multiplier(),dir*(2 if slot == 0 else 5),head,false)
 				hit_time = 0.16
-		if i==0:
-			NetManager.relay({k="p_fire",slot=slot,a=NetManager.pack(muzzle),b=NetManager.pack(end),sound=gun[0]})
-		Shot.line(get_parent(),muzzle,end,Color("ffeb79"))
+		hits.append([NetManager.pack(end),surface,i*2.4,NetManager.pack(normal)])
+	NetManager.relay({k="p_fire",slot=slot,a=NetManager.pack(muzzle),b=hits[0][0],hits=hits,sound=gun[0]})
+	Shot.volley(get_parent(),muzzle,slot,hits)
 	critical = crit
 	if crit:
 		impact.emit()
@@ -221,6 +236,7 @@ func multiplier() -> float:
 func slash() -> void:
 	NetManager.relay({k="p_slash",p=NetManager.pack(position)})
 	slash_time = 0.65
+	Shot.cross_cut(camera)
 	reload_time = 0
 	AudioManager.play("snip")
 	ComicText.pop(get_parent(),camera.global_position+camera.global_basis*Vector3(-2.1,.85,-3.2),"咔嚓！")
@@ -229,7 +245,7 @@ func slash() -> void:
 			continue
 		var point := enemy.position+Vector3.UP*float(enemy.get("height"))*0.5
 		var delta_pos := point-camera.global_position
-		if delta_pos.length()>2.8 or -camera.global_basis.z.dot(delta_pos.normalized())<0.42:
+		if delta_pos.length()>2.8+maxf(0.,float(enemy.get("height"))-2.25) or -camera.global_basis.z.dot(delta_pos.normalized())<0.42:
 			continue
 		var query := PhysicsRayQueryParameters3D.create(camera.global_position,point,1)
 		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
@@ -298,3 +314,11 @@ func reset_life() -> void:
 	damage_time = 0.
 	shake = 0.
 	velocity = Vector3.ZERO
+
+func bounce() -> void:
+	if GameState.hp>0 and not menu and velocity.y<=1.:
+		velocity.y = 17.
+		buffer = 0.
+		coyote = 0.
+		AudioManager.play("bounce")
+		ComicText.pop(get_parent(),camera.global_position-camera.global_basis.z*3,"弹！",Color("ff5981"))

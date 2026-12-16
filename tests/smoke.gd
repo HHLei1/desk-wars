@@ -13,10 +13,11 @@ func _input(event: InputEvent) -> void:
 func wait_frames(n: int) -> void:
 	for i in n:
 		await get_tree().physics_frame
-func shot(id: String) -> void:
-	await wait_frames(4)
+func shot(id: String,frames := 4) -> void:
+	await wait_frames(frames)
 	if DisplayServer.get_name()!="headless":
-		await RenderingServer.frame_post_draw
+		await get_tree().process_frame
+		RenderingServer.force_draw(false)
 		var dir := ProjectSettings.globalize_path("res://tmp_shots/")
 		DirAccess.make_dir_recursive_absolute(dir)
 		var result := get_viewport().get_texture().get_image().save_png(dir+id+".png")
@@ -81,15 +82,21 @@ func _ready() -> void:
 	await wait_frames(3)
 	Input.action_release("shoot")
 	assert(GameState.ammo[1]==5 and game.player.rig.muzzle.light_energy>0)
+	await wait_frames(34)
 	await key(KEY_F)
 	assert(game.player.slash_time>0 and game.player.rig.guns[2].visible)
 	await shot("snip")
+	assert(absf(game.player.rig.blades[0].rotation.y)>.3)
+	while game.player.slash_time>.341:
+		await wait_frames(1)
+	assert(absf(game.player.rig.blades[0].rotation.y)<.09)
 	await key(KEY_ESCAPE)
 	assert(game.hud.mode=="pause")
 	await shot("pause")
 	await click(Vector2(750,470))
 	assert(GameState.ammo[0]==24)
 	await check_combat()
+	await check_upgrades()
 	for level in 2:
 		for wave in 3:
 			assert(game.remaining == [[5,8,11],[10,12,1]][level][wave])
@@ -162,3 +169,75 @@ func check_combat() -> void:
 	game.command("restart",0)
 	await wait_frames(5)
 	assert(GameState.hp==100 and GameState.crits==0 and GameState.kills==0)
+
+func check_upgrades() -> void:
+	var hero := game.player
+	var cast := get_tree().get_nodes_in_group("enemy")
+	for mob: Enemy in cast:
+		mob.set_physics_process(false)
+	hero.position = Vector3(3.6,.05,6)
+	await wait_frames(10)
+	assert(hero.velocity.y>11.)
+	await wait_frames(28)
+	assert(hero.position.y>5.)
+	hero.position = Vector3(0,.05,10)
+	hero.velocity = Vector3.ZERO
+	hero.camera.rotation.x = -.089
+	game.spawn(Enemy.SNIPER,Vector3(17,0,-16))
+	game.spawn(Enemy.COMPASS,Vector3(2,.05,4.7))
+	game.spawn(Enemy.SNIPER,Vector3(4,.05,4.6))
+	cast = get_tree().get_nodes_in_group("enemy")
+	for i in cast.size():
+		var mob: Enemy = cast[i]
+		mob.set_physics_process(false)
+		mob.position = Vector3((i-2)*1.69,0,5.4-absf(i-2)*.38) if i<3 else Vector3(17,0,-16)
+		if i>=6:
+			mob.position = Vector3((i-5)*1.69,0,5.4-(i-5)*.38)
+		if mob.model.torso:
+			mob.model.pose(3.,mob.position.direction_to(hero.position),i==1,i==2,false)
+			assert(mob.model.jaw and mob.model.eyes.size()==2)
+	await shot("faces",36)
+	for mob: Enemy in cast:
+		mob.position = Vector3(17,0,-16)
+	hero.position = Vector3(0,.05,10)
+	hero.camera.rotation.x = -.29
+	hero.switch(1)
+	await wait_frames(6)
+	hero.fire()
+	await wait_frames(9)
+	hero.switch(0)
+	hero.camera.rotation.x = -.21
+	hero.fire()
+	# Track the live projectile from the side to reveal its graphite shaft.
+	var lens := Camera3D.new()
+	game.arena.add_child(lens)
+	lens.position = Vector3(-2.7,1.6,7.2)
+	lens.look_at(Vector3(0,.6,6.1))
+	lens.fov = 43
+	lens.make_current()
+	await shot("projectiles",2)
+	hero.camera.make_current()
+	lens.queue_free()
+	hero.position = Vector3(7.5,.05,32)
+	hero.camera.rotation.x = -.16
+	hero.touch_move = Vector2.UP
+	await wait_frames(106)
+	hero.touch_move = Vector2.ZERO
+	assert(hero.position.y>4. and hero.is_on_floor())
+	await shot("high_ground")
+	var runner: Enemy = cast[0]
+	runner.position = Vector3(7.5,.05,31.5)
+	runner.set_physics_process(true)
+	await wait_frames(155)
+	assert(runner.position.y>4.)
+	assert(Vector2(runner.position.x-hero.position.x,runner.position.z-hero.position.z).length()>=1.88)
+	var charger: Enemy = cast[6]
+	charger.position = hero.position+Vector3.FORWARD*4
+	charger.locked = Vector3.BACK
+	charger.rush = .36
+	charger.set_physics_process(true)
+	await wait_frames(9)
+	assert(charger.rush<=0 and charger.push.z<0.)
+	assert(hero.position.distance_to(charger.position)>=1.89)
+	game.command("restart",0)
+	await wait_frames(5)

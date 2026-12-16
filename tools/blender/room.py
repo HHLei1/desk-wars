@@ -187,3 +187,21 @@ def strip():
 
 export("ink",ink)
 export("strip",strip)
+
+def spring():
+    box((0,0,.117),(3.2,3.2,.234),"ff5981",.11)
+    box((0,0,.238),(3,3,.086),"fff3de",.042)
+    for y in (-.62,.22):
+        glyph([(-1,y), (0,y+.67), (1,y), (1,y-.42), (0,y+.21), (-1,y-.42)],
+              (0,0,.29),1,1,"ed2358",.022,-pi/2)
+
+export("spring",spring)
+
+def rubber_box():
+    box((0,0,0),(4,2.6,1.48),WHITE,.18)
+    box((-.36,0,0),(2.76,2.64,1.52),NAVY,.1)
+    for x in (-1.38,.63):
+        box((x,0,0),(.26,2.66,1.54),RED,.063)
+    crown(-.36,-1.339,0,1.06,SUN)
+
+export("rubber_box",rubber_box)

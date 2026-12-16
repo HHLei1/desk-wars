@@ -70,6 +70,12 @@ func start_level() -> void:
 	player = Player.new()
 	player.position = Vector3(0,0.05,10)
 	arena.add_child(player)
+	if not NetManager.pvp():
+		for i in range(4,arena.supply_points.size()):
+			var reward := preload("res://scripts/pickup.gd").new()
+			arena.add_child(reward)
+			reward.position = arena.supply_points[i]
+			reward.setup(player,i%2==0)
 	player.defeated.connect(lose)
 	player.impact.connect(hitstop)
 	hud.player = player

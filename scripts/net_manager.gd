@@ -3,7 +3,7 @@ extends Node
 const Shot := preload("res://scripts/projectile.gd")
 const Pickup := preload("res://scripts/pickup.gd")
 const Remote := preload("res://scripts/remote_player.gd")
-const SPAWNS := [Vector3(0,.1,10), Vector3(0,.1,-10), Vector3(11,.1,7), Vector3(-11,.1,-7)]
+const SPAWNS := [Vector3(0,.1,28), Vector3(0,.1,-28), Vector3(22,.1,5), Vector3(-22,.1,-5)]
 var game
 var socket: WebSocketPeer
 var request := {}
@@ -240,11 +240,11 @@ func tick(dt: float) -> void:
 				if is_instance_valid(item):
 					item.queue_free()
 			supplies.clear()
-			for i in 2:
+			for i in game.arena.supply_points.size():
 				var item := Pickup.new()
 				game.arena.add_child(item)
-				item.position = Vector3(-3+i*6,.68,5-i*10)
-				item.setup(p,i==0)
+				item.position = game.arena.supply_points[i]
+				item.setup(p,i%2==0)
 				supplies.append(item)
 		if uid == host:
 			clock_due -= dt
@@ -357,11 +357,13 @@ func dispatch(sender: int,d: Dictionary) -> void:
 		"p_state":
 			avatar.sync(d)
 		"p_fire":
-			Shot.line(game.arena,vec(d.a),vec(d.b),Color("ffeb79"))
+			Shot.volley(game.arena,vec(d.a),int(d.slot),d.get("hits",[[d.b,0,0,[]]]))
 			AudioManager.play("stapler" if d.slot else "pencil")
 			avatar.kick = .18
 		"p_slash":
 			avatar.slash = .42
+			if avatar.rig:
+				Shot.cross_cut(avatar.rig,1.3)
 			AudioManager.play("snip")
 		"hit_p":
 			if pvp() and int(d.target)==uid and GameState.hp>0:

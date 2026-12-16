@@ -29,7 +29,13 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(sprite):
 		sprite.rotate_y(dt*2.)
 		sprite.position.y = 0.15*sin(age*5)
+	if healing and GameState.hp>=GameState.max_hp():
+		return
+	if not healing and GameState.stock[0]>=180 and GameState.stock[1]>=60:
+		return
 	var dest := player.position+Vector3.UP*0.85
+	if absf(dest.y-position.y)>2.3:
+		return
 	if position.distance_to(dest)<(9.0 if GameState.sticker == GameState.MAGNET else 4.5):
 		position = position.move_toward(dest,dt*15)
 		if position.distance_to(dest)<0.6:

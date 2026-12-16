@@ -40,7 +40,7 @@ static func finish_material(id: String,code: String,hand: bool) -> Material:
 	mat.set_shader_parameter("hand",hand)
 	mat.set_shader_parameter("steel",code in ["bbb7c4","c6bfcc","b49874"])
 	mat.set_shader_parameter("wear",id.begins_with("book") or id in ["ruler","posters","cannon","enemy_soda_can"])
-	if code in ["3565ff","bfffff"]:
+	if code in ["3565ff","bfffff","ff4725"]:
 		mat.set_shader_parameter("glow",1.8)
 	elif code=="fff4ba":
 		mat.set_shader_parameter("glow",1.38)

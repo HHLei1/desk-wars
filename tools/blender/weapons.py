@@ -64,7 +64,11 @@ def stapler():
 
 def snips():
     for s in (-1,1):
-        glyph([(-.048,-.04),(-.047,.52),(.036,.63),(.043,0)],(0,0,s*.013),1,1,CHROME,.024,pi/2)
+        # The inner cutting edges meet along the centre line at closure.
+        glyph([(s*x,y) for x,y in [(-.032,-.041),(.079,.025),(.063,.46),(0,.712),(-.006,.094)]],
+              (0,0,s*.013),1,1,CHROME,.025,-pi/2)
+        glyph([(s*x,y) for x,y in [(0,.08),(.021,.092),(0,.69)]],
+              (0,0,s*.013+.013),1,1,"fff3de",.003,-pi/2)
         box((0,-.07,s*.013),(.043,.16,.026),METAL)
         ring((0,-.206,s*.013),.086,.023,RED,(0,0,0))
         group("BladeL" if s<0 else "BladeR")

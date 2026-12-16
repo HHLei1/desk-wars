@@ -18,6 +18,7 @@ var rig: Rig
 var legs := []
 var arms := []
 var guns := []
+var blades: Array[Node3D] = []
 var bubble: MeshInstance3D
 var tag: Label3D
 var bar: Label3D
@@ -59,6 +60,8 @@ func setup(id: int,peer: Dictionary,pos: Vector3,pvp: bool) -> void:
 		gun.scale = Vector3.ONE*1.17
 		guns.append(gun)
 
+	for blade_name in ["BladeL","BladeR"]:
+		blades.append(guns[2].find_child(blade_name,true,false))
 	bubble = MeshInstance3D.new()
 	bubble.mesh = SphereMesh.new()
 	bubble.position.y = 1.
@@ -126,6 +129,8 @@ func _physics_process(dt: float) -> void:
 	arms[0].rotation.x = step*.48-.4
 	arms[1].rotation.x = -pitch-kick*2.
 	arms[1].rotation.y = sin(slash*7.5)*1.8
+	for i in 2:
+		blades[i].rotation.y = (-1 if i else 1)*.4*smoothstep(.1,.24,slash)
 	for i in 3:
 		guns[i].visible = i==(2 if slash>0 else slot)
 
