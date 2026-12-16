@@ -11,7 +11,7 @@ static func lettering(weight: int = 800) -> FontVariation:
 	variation.fallbacks = [ThemeDB.fallback_font]
 	return variation
 
-static func pop(world: Node,at: Vector3,word: String,color: Color=Color("ffd43b")) -> void:
+static func pop(world: Node,at: Vector3,word: String,color: Color=Color.WHITE) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var tag := Label3D.new()

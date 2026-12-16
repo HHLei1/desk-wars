@@ -3,7 +3,7 @@ extends Area3D
 var healing: bool
 var player: CharacterBody3D
 var age := 0.0
-var sprite: Sprite3D
+var sprite: Node3D
 
 func setup(hero: CharacterBody3D,health: bool) -> void:
 	player = hero
@@ -16,11 +16,8 @@ func setup(hero: CharacterBody3D,health: bool) -> void:
 	collider.shape = sphere
 	add_child(collider)
 	if DisplayServer.get_name() != "headless":
-		sprite = Sprite3D.new()
-		sprite.texture = ComicArtFactory.texture("tape" if health else "ammo")
-		sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sprite.pixel_size = 0.002
-		add_child(sprite)
+		sprite = preload("res://scripts/models.gd").mount(self,"tape" if health else "ammo",{})
+
 	var light := OmniLight3D.new()
 	light.light_color = Color("ffe55a") if health else Color("52dfff")
 	light.omni_range = 1.5
@@ -30,6 +27,7 @@ func setup(hero: CharacterBody3D,health: bool) -> void:
 func _physics_process(dt: float) -> void:
 	age += dt
 	if is_instance_valid(sprite):
+		sprite.rotate_y(dt*2.)
 		sprite.position.y = 0.15*sin(age*5)
 	var dest := player.position+Vector3.UP*0.85
 	if position.distance_to(dest)<(9.0 if GameState.sticker == GameState.MAGNET else 4.5):

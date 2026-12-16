@@ -52,7 +52,7 @@ func setup(type: int,hero: Player,world: Arena) -> void:
 	add_child(shape)
 	add_child(model)
 	if DisplayServer.get_name() != "headless":
-		model.build(kind)
+		model.build(kind,net_id if net_id else get_tree().get_nodes_in_group("enemy").size()+1)
 	add_to_group("enemy")
 	age = randf()*3
 	cooldown = randf_range(0.3,0.9)

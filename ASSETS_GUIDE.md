@@ -2,26 +2,31 @@
 
 Import `project.godot` in Godot 4.3 or later and press F5. Choose a character and click **开始战斗**. The **操作说明** page lists the bindings. Esc opens sensitivity and volume controls during combat.
 
-The game starts with empty asset folders. To replace a generated asset, copy the file under the matching name below, let the Godot editor finish importing it, then restart the game. File names are lowercase and case sensitive. Remove the file and restart to restore that fallback. Keep the original source files in version control. Godot recreates the local `.godot/` cache.
-
 ## Blender models
 
-Export **glTF 2.0 → GLB** with embedded materials. Center each object at the origin, apply rotation and scale, and normalize its bounding box to 1 × 1 × 1 before export. Use Blender's default glTF Y-up conversion. In Godot, X is width, Y is height, Z is depth, and the front cover faces +Z. The builder scales each model to its placement. A book may appear in several proportions.
+The game loads the checked-in GLBs under `assets/models/`. To rebuild them from the project root with Blender 5.3 and Godot 4.3, run the following commands.
 
-| Path | Placement |
+```sh
+for asset in room cast weapons grain; do
+    /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P "tools/blender/$asset.py" || exit 1
+done
+/private/tmp/desk-engine/Godot.app/Contents/MacOS/Godot --headless --editor --quit
+```
+
+The generators adapt the desk, articulated enemy and weapon builders from the adjacent xiao-dong-xi project. They run independently. Keep the GLBs and their Godot import settings together. Characters and first-person weapons retain their full geometry so automatic simplification cannot remove small facial details or bevels. The scenery uses generated LODs.
+
+| Source | Runtime contract |
 | --- | --- |
-| `assets/models/desk.glb` | Entire desktop, 34 or 38 units square and one unit thick. The top becomes floor height zero. |
-| `assets/models/textbook.glb` | Each platform book including pages, stripes and lettering |
-| `assets/models/ruler.glb` | Bridge deck including tick marks, 9 × 0.18 × 2.2 |
-| `assets/models/pencil_holder.glb` | Cup, 2.6 × 4 × 2.6. Pencils can extend above its rim. |
-| `assets/models/pencil_case.glb` | Rear zippered case, 9 × 1.52 × 1.68 |
-| `assets/models/chalkboard.glb` | Board including frame and chalk writing, 38 × 12 × 0.6 |
+| `tools/blender/studio.py` and `room.py` | The Blender front is −Y, exported as +Z. Desk and book dimensions are 34 × 1 × 34 and 6 × 1.2 × 4.5 in Godot. Keep the fan pivot named `FanBlades`. |
+| `cast.py` | Keep `ArmL`, `ArmR`, `LegL`, `LegR` and the clock’s `Clapper` pivots. Each body faces +Z. The avatar script turns it toward the camera forward axis. |
+| `weapons.py` | The muzzle faces −Z in Godot. Preserve `Glove`, `Clicker`, `Jaw`, `BladeL` and `BladeR` for viewmodel and remote animation. |
+| `grain.py` | Bakes seamless grain, relief and paper noise into the RGB channels of `assets/textures/grain.png`. Keep mipmaps enabled. |
 
-Export visual geometry only. Leave collisions, cameras and lights out of the GLB. The builder retains its gameplay shapes, navigation grid and spawn points. To change footprints, update the matching `solid()` calls in `scripts/arena_builder.gd`. Imported models use their own materials. For a matching comic finish use saturated colors and a dark inverted hull.
+Use material names of the form `mat_rrggbb` with lowercase sRGB hex values. `scripts/models.gd` interprets these names for the comic shader, metal, CRT shell and luminous surfaces. Geometry is visual only. Keep collision volumes, navigation and spawn locations in Godot. Enemy skins share the established combat types and network IDs. The alarm clock appears in co-op and solo pencil runs. Solo eraser runs use the blackboard eraser with the same boss behavior.
 
 ## Photoshop or Illustrator sprites
 
-Export individual square RGBA PNGs with transparent backgrounds, preferably 512 × 512 in sRGB. Use a dark outline 8–14 pixels wide at that size. Use the same canvas and pivot for every expression or animation frame. Center the pickup art. Enemy and first-person geometry lives in `scripts/stationery.gd` and `scripts/viewmodel.gd` with shared primitives in `scripts/comic_rig.gd`.
+Export individual square RGBA PNGs with transparent backgrounds, preferably 512 × 512 in sRGB. Use a dark outline 8–14 pixels wide at that size. Use the same canvas and pivot for every expression or animation frame.
 
 All paths below are relative to `assets/sprites/`.
 
@@ -29,7 +34,6 @@ All paths below are relative to `assets/sprites/`.
 | --- | --- |
 | Pencil | `portrait_pencil.png`, `portrait_pencil_hurt.png`, `portrait_pencil_low.png` |
 | Eraser | `portrait_eraser.png`, `portrait_eraser_hurt.png`, `portrait_eraser_low.png` |
-| Pickups | `tape.png`, `ammo.png` |
 
 The texture factory checks each file separately. For example, replacing only the normal portrait leaves generated hurt and low-health expressions in use. Use lossless texture import and check alpha edges on a light background.
 

@@ -46,42 +46,19 @@ func setup(id: int,peer: Dictionary,pos: Vector3,pvp: bool) -> void:
 		return
 	rig = Rig.new()
 	add_child(rig)
-	rig.outline = .013
-	if peer.hero == 0:
-		rig.tube(rig,Vector3(0,.97,0),.39,1.12,Rig.GOLD,-1,6)
-		rig.tube(rig,Vector3(0,.5,0),.4,.14,Rig.STEEL,-1,6)
-		rig.tube(rig,Vector3(0,1.69,0),.39,.32,Color("ffe3aa"),.11,6)
-		rig.tube(rig,Vector3(0,1.93,0),.12,.19,Rig.BLACK,0,6)
-	else:
-		rig.box(rig,Vector3(0,1.13,0),Vector3(.86,1.27,.64),Rig.WHITE)
-		rig.box(rig,Vector3(0,.79,0),Vector3(.89,.6,.67),Rig.BLUE)
-		rig.box(rig,Vector3(0,.93,0),Vector3(.9,.19,.68),Rig.RED)
-	rig.box(rig,Vector3(0,1.14,-.35),Vector3(.16,.035,.035),Rig.BLACK).rotation.z = .18
-	for side in [-1.,1.]:
-		var eye := Vector3(side*.155,1.34,-.34)
-		rig.ball(rig,eye,.135,Rig.WHITE).scale.z = .48
-		rig.ball(rig,eye+Vector3(0,0,-.065),.052,Rig.BLACK)
-		rig.box(rig,eye+Vector3(0,.106,-.061),Vector3(.28,.047,.05),Rig.BLACK).rotation.z = side*.26
-		var leg := rig.joint(rig,Vector3(.21*side,.52,0))
-		legs.append(leg)
-		rig.tube(leg,Vector3(0,-.18,0),.071,.38,Rig.BLACK)
-		rig.box(leg,Vector3(0,-.39,-.055),Vector3(.25,.2,.4),Rig.RED)
-		rig.box(leg,Vector3(0,-.47,-.055),Vector3(.27,.069,.41),Rig.WHITE)
-		var arm := rig.joint(rig,Vector3(side*.45,1.09,0))
-		arms.append(arm)
-		rig.ball(arm,Vector3.ZERO,.115,Rig.BLACK)
-		rig.tube(arm,Vector3(0,-.19,-.17),.085,.49,Rig.BLACK).rotation.x = .78
-		rig.ball(arm,Vector3(0,-.35,-.36),.145,Rig.WHITE)
-	for i in 3:
-		guns.append(rig.joint(arms[1],Vector3(0,-.29,-.46)))
-	rig.tube(guns[0],Vector3.ZERO,.092,.87,Rig.GOLD,-1,6).rotation.x = PI/2
-	rig.tube(guns[0],Vector3(0,0,-.52),.095,.2,Rig.BLACK,0,6).rotation.x = -PI/2
-	rig.tube(guns[0],Vector3(0,0,.39),.1,.15,Rig.RED).rotation.x = PI/2
-	rig.box(guns[1],Vector3.ZERO,Vector3(.21,.1,.73),Rig.BLACK)
-	rig.box(guns[1],Vector3(0,.12,0),Vector3(.24,.15,.77),Rig.RED).rotation.x = .14
-	for side in [-1.,1.]:
-		rig.box(guns[2],Vector3(side*.1,0,-.32),Vector3(.09,.05,.69),Rig.STEEL).rotation.y = -side*.28
-		rig.ring(guns[2],Vector3(side*.11,0,.11),.1,.035,Rig.RED)
+	var body := Rig.Models.mount(rig,"pencil" if peer.hero==0 else "eraser",rig.materials)
+	body.rotation.y = PI
+	for side in ["L","R"]:
+		legs.append(body.find_child("Leg"+side,true,false))
+		arms.append(body.find_child("Arm"+side,true,false))
+	for weapon_id in Rig.Models.WEAPONS:
+		var gun := Rig.Models.mount(arms[1],weapon_id,rig.materials)
+		gun.find_child("Glove",true,false).hide()
+		gun.position = Vector3(.36,-.4,.73)
+		gun.rotation.y = PI
+		gun.scale = Vector3.ONE*1.17
+		guns.append(gun)
+
 	bubble = MeshInstance3D.new()
 	bubble.mesh = SphereMesh.new()
 	bubble.position.y = 1.
@@ -147,7 +124,7 @@ func _physics_process(dt: float) -> void:
 	for i in 2:
 		legs[i].rotation.x = step*(.61 if i else -.61)
 	arms[0].rotation.x = step*.48-.4
-	arms[1].rotation.x = pitch+kick*2.
+	arms[1].rotation.x = -pitch-kick*2.
 	arms[1].rotation.y = sin(slash*7.5)*1.8
 	for i in 3:
 		guns[i].visible = i==(2 if slash>0 else slot)

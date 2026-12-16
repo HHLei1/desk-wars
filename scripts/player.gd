@@ -44,7 +44,7 @@ func _ready() -> void:
 	collider.position.y = 0.9
 	add_child(collider)
 	camera.position.y = 1.48
-	camera.fov = 78
+	camera.fov = 50
 	camera.near = 0.018
 	camera.add_child(rig)
 	add_child(camera)
@@ -170,7 +170,7 @@ func move(dt: float) -> void:
 		coyote = 0
 		buffer = 0
 	move_and_slide()
-	camera.fov = move_toward(camera.fov,91 if dash_time>0 else 78,dt*115)
+	camera.fov = move_toward(camera.fov,70 if dash_time>0 else 50,dt*115)
 	bob += dt*(12 if is_on_floor() and input.length()>0 else 2)
 
 func fire() -> void:
@@ -212,8 +212,8 @@ func fire() -> void:
 		impact.emit()
 		AudioManager.play("crit")
 	if slot or GameState.ammo[slot]%3 == 0:
-		var sound := "砰！" if slot else ("咔哒！" if GameState.ammo[slot]%2 else "啪！")
-		ComicText.pop(get_parent(),eye-view.z*4+view.x*1.75-view.y*0.9,sound)
+		var sound := "砰！" if slot else ("咚！" if GameState.ammo[slot]%2 else "啪！")
+		ComicText.pop(get_parent(),eye-view.z*4+view.x*.84+view.y*.27,sound)
 
 func multiplier() -> float:
 	return 1.25 if GameState.sticker == GameState.LEAD else 1.0

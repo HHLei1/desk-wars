@@ -96,8 +96,16 @@ func _ready() -> void:
 			print("Testing ",level," ",wave," ",game.remaining)
 			await wait_frames(16)
 			if level==0 and wave==0:
-				await wait_frames(87)
+				# Look down the lane, then let the front runner close in.
+				game.player.camera.rotation.x = -.107
+				game.player.rotation.y = -.031
+				await wait_frames(36)
+				await shot("ref_compare")
+				await wait_frames(29)
 				await shot("level1_combat")
+				game.player.camera.rotation.x = 0
+				game.player.rotation.y = 0
+				await wait_frames(18)
 			if level==1 and wave==2:
 				var elapsed := 0
 				while game.hud.boss.position.distance_to(game.player.position)>8.1 and elapsed<160:

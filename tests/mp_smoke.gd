@@ -111,7 +111,7 @@ func _ready() -> void:
 			await delay(.4)
 			net.stage("win")
 		else:
-			await wait_for(func(): return ally.position.z>3.9 and ally.position.z<4.1,"对战分点出生与同步")
+			await wait_for(func(): return absf(ally.position.z-1.4)<.1,"对战分点出生与同步")
 			await delay(.2)
 			assert(ally.collision_layer==16 and net.supplies.size()==2)
 			game.player.fire()
@@ -151,7 +151,8 @@ func guest(code: String) -> void:
 		await wait_for(func(): return game.hud.mode=="win","合作通关")
 	else:
 		assert(game.player.position.z<0)
-		game.player.position = Vector3(0,.05,4)
+		# Stay outside the 4.5 m health magnet so a tape pickup cannot mask a headshot.
+		game.player.position = Vector3(0,.05,1.4)
 		await wait_for(func(): return net.respawn>0,"重生倒计时")
 		assert(net.feed.size()==1)
 		await wait_for(func(): return GameState.hp==135,"对战重生")

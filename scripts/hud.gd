@@ -270,6 +270,28 @@ func meter(rect: Rect2,fraction: float,c: Color) -> void:
 	inner.size.x *= clampf(fraction,0,1)
 	draw_rect(inner,c)
 
+func slant(x: float,y: float,w: float,h: float,c: Color) -> void:
+	var d := h*.29
+	draw_colored_polygon(PackedVector2Array([Vector2(x+d,y),Vector2(x+w+d,y),Vector2(x+w,y+h),Vector2(x,y+h)]),c)
+
+func plaque(x: float,y: float,w: float,h: float) -> void:
+	slant(x-3,y-3,w+6,h+6,K)
+	slant(x-2,y-2,w+4,h+4,W)
+	slant(x,y,w,h,Color("211b21"))
+
+func droplet(at: Vector2) -> void:
+	var cyan := Color("00edff")
+	draw_set_transform(at)
+	for i in 4:
+		var radius := 21.-i*2.6
+		var points := PackedVector2Array([Vector2(3,-radius*1.86)])
+		for j in 29:
+			points.append(Vector2.from_angle(-.54+j*.151)*radius)
+		draw_colored_polygon(points,[K,W,K,cyan][i])
+	draw_arc(Vector2(0,-2),9.,.44,2.57,20,K,3.4,true)
+	draw_circle(Vector2(-5,-6),2.4,W)
+	draw_set_transform(Vector2.ZERO)
+
 func combat() -> void:
 	var p := player
 	var hp := GameState.hp/GameState.max_hp()
@@ -296,46 +318,50 @@ func combat() -> void:
 		meter(Rect2(566,407,148,14),1-p.reload_time/p.reload_length,Y)
 	elif p.slowed:
 		words("墨水减速  −35%",640,429,21,W,6)
-	panel(Rect2(393,16,494,53),W)
+	if NetManager.pvp():
+		panel(Rect2(393,16,494,53),W)
 	var stage := "第1关：课桌前线" if GameState.level==0 else "第2关：讲台高地"
 	if NetManager.pvp():
 		var t := ceili(NetManager.remaining)
 		var rank := NetManager.ranking().find(NetManager.uid)+1
 		words("第%d名  %d杀  ｜  剩余 %02d:%02d  ｜  目标 10杀"%[rank,NetManager.scores[NetManager.uid][0],floori(t/60.),t%60],640,42,22,K,0,true)
 	else:
-		words("%s  ｜  第 %d/3 波  ｜  剩余敌人：%d"%[stage,GameState.wave+1,remaining],640,42,21,K,0,true)
+		words("%s  ｜  第 %d/3 波  ｜  剩余敌人：%d"%[stage,GameState.wave+1,remaining],640,23,16,W,4,true)
 	if boss != null:
 		meter(Rect2(377,86,526,34),boss.health/420,R)
-		words("首领 · 黑板擦巨兽",640,102,21,W,5,true)
+		words("首领 · 黑板擦巨兽" if boss.model.eraser_boss else "首领 · 闹钟巨兽",640,102,21,W,5,true)
 	if NetManager.active:
 		online_hud()
 	if not NetManager.pvp():
-		words("%06d"%GameState.score,1169,39,35,Y,9,true)
+		words("%06d"%GameState.score,1206,24,22,Y,5,true)
 	if GameState.streak_time>0 and GameState.chain>1:
 		words(["双杀！","三杀！","势不可挡！"][mini(2,GameState.chain-2)],1147,88,25,W,6,true)
 	if GameState.sticker>=0:
 		flower(Vector2(1030,39),21)
 		words(GameState.STICKERS[GameState.sticker][0],1155,127,19,Y,6)
-	panel(Rect2(23,580,351,114),W)
+	plaque(48,672,234,32)
+	slant(87,678,132,20,Color("564c55"))
+	if hp>0:
+		slant(87,678,132*hp,20,Color("99eb00"))
+		slant(91,678,132*hp,4,Color("baff1a"))
+	words(str(ceili(GameState.hp)),252,687,24,W,2,true)
 	var portrait := "portrait_"+("pencil" if GameState.hero==0 else "eraser")
 	portrait += "_hurt" if p.damage_time>0 else ("_low" if hp<0.3 else "")
-	image(portrait,Rect2(22,564,119,125))
-	meter(Rect2(147,599,211,34),hp,R)
-	words("%d / %d"%[ceili(GameState.hp),GameState.max_hp()],252,615,21,W,5)
-	panel(Rect2(145,645,213,37),Y if p.skill_time<=0 else B,2)
-	words("[Q]  "+(hero[3] if p.skill_time<=0 else "%.1f 秒"%p.skill_time),252,663,19,K if p.skill_time<=0 else W)
+	draw_set_transform(Vector2(50,670),-.16)
+	image(portrait,Rect2(-49,-42,98,78))
+	draw_set_transform(Vector2.ZERO)
+	slant(94,643,111,23,K)
+	words("[Q] "+(hero[3] if p.skill_time<=0 else "%.1f 秒"%p.skill_time),153,654,14,Y if p.skill_time<=0 else W)
+	var x := 550 if touch.enabled() else 1108
+	plaque(x,669,143,35)
+	words("%d/%d"%[GameState.ammo[p.slot],GameState.stock[p.slot]],x+91,686,25,W,2,true)
+	droplet(Vector2(x+20,688))
 	if touch.enabled():
-		panel(Rect2(425,619,264,65),W)
-		words("%s   %02d / %d"%[["铅芯","钉匣"][p.slot],GameState.ammo[p.slot],GameState.stock[p.slot]],557,651,26,B,0,true)
 		return
-	panel(Rect2(897,576,354,118),W)
-	words(["铅芯","钉匣"][p.slot],961,614,29,K,0,true)
-	words("%02d"%GameState.ammo[p.slot],1065,614,54,B,0,true)
-	words("/ %d"%GameState.stock[p.slot],1173,619,29)
 	for i in 3:
-		var active := i==(2 if p.slash_time>0.32 else p.slot)
-		panel(Rect2(906+i*114,651,112,35),Y if active else W,1)
-		words(["[1] 自动铅笔","[2] 订书机","[F] 剪刀斩"][i],962+i*114,668,17)
+		var active := i==(2 if p.slash_time>.32 else p.slot)
+		slant(997+i*88,635,86,23,Y if active else K)
+		words(["[1] 自动铅笔","[2] 订书机","[F] 剪刀斩"][i],1043+i*88,646,13,K if active else W)
 
 func field(node: LineEdit,rect: Rect2,value: String,limit: int) -> void:
 	node.position = rect.position

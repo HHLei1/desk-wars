@@ -101,7 +101,6 @@ func spawn(kind: int,pos: Vector3,eid := 0) -> void:
 	var mob := Enemy.new()
 	mob.position = pos
 	arena.add_child(mob)
-	mob.setup(kind,player,arena)
 	if NetManager.active:
 		if eid==0:
 			NetManager.serial += 1
@@ -109,6 +108,7 @@ func spawn(kind: int,pos: Vector3,eid := 0) -> void:
 		mob.puppet = NetManager.uid != NetManager.host
 		mob.net_id = eid
 		NetManager.enemies[eid] = mob
+	mob.setup(kind,player,arena)
 	mob.died.connect(killed)
 	mob.summon.connect(reinforce)
 	if kind == Enemy.BOSS:
