@@ -2,6 +2,7 @@ shader_type spatial;
 uniform vec4 paint : source_color = vec4(1.0);
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic, hint_default_white;
 uniform float edge_ink = 0.;
+uniform bool broad_surface = false;
 uniform bool oak = false;
 uniform bool steel = false;
 uniform bool wear = false;
@@ -44,7 +45,9 @@ void fragment(){
 		}
 	}
 	float facing = clamp(dot(NORMAL,VIEW),0.,1.);
-	edge = 1.-edge_ink*(1.-smoothstep(.075,.31,facing))*.99;
+	// Use the outline pass alone on long planes. A grazing-angle rim
+	// draws a camera-centered ring even with all shadows disabled.
+	edge = broad_surface ? 1. : 1.-edge_ink*(1.-smoothstep(.075,.31,facing))*.99;
 	EMISSION = ink*glow + vec3(flash);
 	if(hand) EMISSION += ink*vec3(.21,.15,.095);
 
@@ -55,10 +58,11 @@ void fragment(){
 		ROUGHNESS = .19;
 	}
 	if(!oak){
-		float key = dot(NORMAL,normalize(vec3(-.38,.81,.43)));
+		vec3 key_dir = normalize(vec3(-.38,.81,.43));
+		float key = dot(NORMAL,broad_surface ? mat3(VIEW_MATRIX)*key_dir : key_dir);
 		ink *= mix(vec3(.61,.59,.93),vec3(1.),step(-.14,key));
 		ink *= 1.-print_mask*(1.-step(.36,key));
-		EMISSION += vec3(.38,.28,.19)*step(facing,.235)*step(.18,key);
+		if(!broad_surface) EMISSION += vec3(.38,.28,.19)*step(facing,.235)*step(.18,key);
 	}
 	if (OUTPUT_IS_SRGB) {
 		ink *= hand ? vec3(1.07,.98,.94) : (oak ? vec3(.75,.68,.61) : vec3(.91));
@@ -76,8 +80,8 @@ void light(){
 	vec3 energy = LIGHT_COLOR/PI;
 	if (OUTPUT_IS_SRGB && LIGHT_IS_DIRECTIONAL) energy *= oak ? .69 : .87;
 	float power = band*ATTENUATION;
-	vec3 tint = mix(vec3(.65,.63,1.),vec3(1.,.96,.87),step(.32,power));
-	DIFFUSE_LIGHT += energy * tint * power * (1.-print_mask*(1.-step(.42,power)));
+	vec3 tint = mix(vec3(.65,.63,1.),vec3(1.,.96,.87),smoothstep(.22,.42,power));
+	DIFFUSE_LIGHT += energy * tint * power * (1.-print_mask*(1.-smoothstep(.32,.52,power)));
 	float gloss = dot(NORMAL,normalize(LIGHT+VIEW));
 	float spec = step(steel ? .976 : .986,gloss)*(steel ? .76 : .105);
 	if(oak){

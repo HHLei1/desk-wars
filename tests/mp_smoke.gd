@@ -175,7 +175,8 @@ func guest(code: String) -> void:
 		key.physical_keycode = KEY_3
 		key.pressed = true
 		Input.parse_input_event(key)
-		await delay(.06)
+		await wait_for(func(): return game.player.slot==2,"切换剪刀")
+		key = key.duplicate()
 		key.pressed = false
 		Input.parse_input_event(key)
 		assert(game.player.slot==2)
@@ -183,7 +184,8 @@ func guest(code: String) -> void:
 		mouse.button_index = MOUSE_BUTTON_LEFT
 		mouse.pressed = true
 		Input.parse_input_event(mouse)
-		await delay(.06)
+		await wait_for(func(): return game.player.slash_time>0,"挥动剪刀")
+		mouse = mouse.duplicate()
 		mouse.pressed = false
 		Input.parse_input_event(mouse)
 		assert(game.player.slash_time>0)

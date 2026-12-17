@@ -3,6 +3,7 @@ extends CharacterBody3D
 signal defeated
 signal impact
 const ComicText := preload("res://scripts/comic_popup.gd")
+const STAPLE_SPREAD := .129
 const Shot := preload("res://scripts/projectile.gd")
 var camera := Camera3D.new()
 var rig := preload("res://scripts/viewmodel.gd").new()
@@ -209,7 +210,7 @@ func fire() -> void:
 	var hits := []
 	var crit := false
 	for i in count:
-		var scatter := Vector2.ZERO if i == 0 else Vector2.from_angle(i*2.4)*sqrt(float(i)/count)*0.129
+		var scatter := Vector2.ZERO if i == 0 else Vector2.from_angle(i*2.4)*sqrt(float(i)/count)*STAPLE_SPREAD
 		var dir := (forward+view.x*scatter.x+view.y*scatter.y).normalized()
 		var end := eye+dir*90
 		var surface := 0

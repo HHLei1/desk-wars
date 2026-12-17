@@ -91,15 +91,15 @@ func pose(slot: int,bob: float,reload_fraction: float,slash: float) -> void:
 	var tilt := pulse(t,0.,.22,.8,1.)
 	if active==0:
 		var kick := 1.-smoothstep(0.,.145,since_shot)
-		var at := Vector3(.516+.012*sin(bob),-.16+.008*cos(2*bob),-1.46+kick*.076)
+		var at := Vector3(.415+.012*sin(bob),-.215+.008*cos(2*bob),-1.46+kick*.076)
 		at += Vector3(-.18,.097,-.074)*tilt
-		offset(guns[0],at,Basis.from_euler(Vector3(.071+kick*.034,.615+.29*tilt,-.04-.44*tilt)))
+		offset(guns[0],at,Basis.from_euler(Vector3(.071+kick*.034,.21+.55*tilt,-.04-.44*tilt)))
 		rifle_reload(t,kick)
 	else:
 		var kick := 1.-smoothstep(0.,.29,since_shot)
-		var at := Vector3(.59+.023*sin(bob),-.226+.015*cos(2*bob),-1.63+kick*.098)
-		at += Vector3(-.19,-.118,-.174)*tilt
-		offset(guns[1],at,Basis.from_euler(Vector3(.046+kick*.206-.092*tilt,.60+.34*tilt,.025+.32*tilt)))
+		var at := Vector3(.407+.016*sin(bob),-.366+.011*cos(2*bob),-1.63+kick*.098)
+		at += Vector3(-.19,.002,-.174)*tilt
+		offset(guns[1],at,Basis.from_euler(Vector3(.032+kick*.136-.050*tilt,.22+.54*tilt,.025+.32*tilt)))
 		shotgun_reload(t)
 
 func rifle_reload(t: float,kick: float) -> void:

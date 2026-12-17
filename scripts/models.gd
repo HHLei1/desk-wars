@@ -37,6 +37,7 @@ static func finish_material(id: String,code: String,hand: bool) -> Material:
 	mat.set_shader_parameter("grain",GRAIN)
 	mat.set_shader_parameter("paint",Color.from_string(code,Color.MAGENTA))
 	mat.set_shader_parameter("oak",id=="desk")
+	mat.set_shader_parameter("broad_surface",id in ["ruler","desk","wall"] or id.begins_with("book"))
 	mat.set_shader_parameter("hand",hand)
 	mat.set_shader_parameter("steel",code in ["bbb7c4","c6bfcc","b49874"])
 	mat.set_shader_parameter("wear",id.begins_with("book") or id in ["ruler","posters","enemy_soda_can"] or (id=="cannon" and code=="ffb718"))

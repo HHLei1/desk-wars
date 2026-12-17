@@ -255,6 +255,8 @@ func build(level: int) -> void:
 	lighting(level)
 
 func classroom(_level: int) -> void:
+	# Models.mount disables casting on every wall mesh, including the slab
+	# and ceiling. The window is separate so its Blinds still cast shadows.
 	for side in [-1,1]:
 		model("wall",Vector3(0,12,side*51),Vector3(98,48,1))
 	model("wall",Vector3(-44,12,0),Vector3(1,48,102))
@@ -322,7 +324,11 @@ func lighting(level: int) -> void:
 	sun.shadow_bias = .026
 	sun.shadow_normal_bias = .62
 	sun.shadow_blur = .84
-	sun.directional_shadow_max_distance = 42 if OS.has_feature("web") or OS.has_feature("mobile") else 58
+	sun.directional_shadow_max_distance = 115 if OS.has_feature("web") or OS.has_feature("mobile") else 145
+	sun.directional_shadow_pancake_size = 90
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1 = .23
+	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 	if level:
 		for x in [-12,0,12]:

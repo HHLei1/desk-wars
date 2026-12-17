@@ -296,6 +296,31 @@ func droplet(at: Vector2) -> void:
 	draw_circle(Vector2(-5,-6),2.4,W)
 	draw_set_transform(Vector2.ZERO)
 
+func reticle(slot: int,kick: float) -> void:
+	match slot:
+		0:
+			for i in 4:
+				var dir := Vector2.from_angle(i*PI/2)
+				var start := MID+dir*(7+10*kick)
+				draw_line(start-dir,start+dir*11,K,6)
+				draw_line(start,start+dir*10,W,3)
+		1:
+			# Project the pellet cone using the camera's vertical field of view.
+			var radius := MID.y*Player.STAPLE_SPREAD/tan(deg_to_rad(player.camera.fov)*.5)+19*kick
+			for side in [-1,1]:
+				var angle: float = PI*.5*(1+side)
+				draw_arc(MID,radius,angle-.36,angle+.36,36,K,8,true)
+				draw_arc(MID,radius,angle-.34,angle+.34,36,W,4,true)
+		2:
+			for side in [-1,1]:
+				var tip := MID+Vector2(side*2,-5)
+				var heel := MID+Vector2(side*19,12)
+				draw_line(tip,heel,K,7,true)
+				draw_colored_polygon(PackedVector2Array([tip,heel,heel+Vector2(-side*6,0)]),W)
+			return
+	draw_circle(MID,4,K,true,-1,true)
+	draw_circle(MID,2,W,true,-1,true)
+
 func combat() -> void:
 	var p := player
 	var hp := GameState.hp/GameState.max_hp()
@@ -308,16 +333,11 @@ func combat() -> void:
 		var a := p.damage_angle
 		draw_arc(MID,88,a-0.55,a+0.55,24,R,10,true)
 		draw_rect(Rect2(0,0,1280,720),Color(1,0,0,p.damage_time*2),false,48)
-	for i in 4:
-		var dir := Vector2.from_angle(i*PI/2)
-		var gap := 7+10*p.recoil
-		draw_line(MID+dir*gap,MID+dir*(gap+10),K,6)
-		draw_line(MID+dir*gap,MID+dir*(gap+10),W,3)
-		if p.hit_time>0:
-			dir = dir.rotated(PI/4)
+	reticle(2 if p.slash_time>.32 else p.slot,p.recoil)
+	if p.hit_time>0:
+		for i in 4:
+			var dir := Vector2.from_angle(i*PI/2+PI/4)
 			draw_line(MID+dir*5,MID+dir*(27 if p.critical else 17),Y if p.critical else R,5)
-	draw_circle(MID,4,K)
-	draw_circle(MID,2,W)
 	if p.reload_time>0:
 		meter(Rect2(566,407,148,14),1-p.reload_time/p.reload_length,Y)
 	elif p.slowed:

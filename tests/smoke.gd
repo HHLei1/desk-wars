@@ -238,6 +238,20 @@ func check_upgrades() -> void:
 		for part in [mag,rig.hands[n],rig.bolt,rig.cover,rig.pump]:
 			assert(part.transform.is_equal_approx(rig.rest_transforms[part]))
 		await key(KEY_2)
+	# Look east into the blinds from the foot of the west ruler.
+	var original := hero.transform
+	var pitch := hero.camera.rotation.x
+	hero.rotation.y = -PI/2-.027
+	hero.camera.rotation.x = -.045
+	hero.position = Vector3(-20.6,.02,.18)
+	await shot("ruler_ramp_view",8)
+	hero.position = Vector3(-16,1.8,0)
+	await shot("ruler_ascent",8)
+	hero.rotation.y = PI/2
+	hero.camera.rotation.x = -.56
+	await shot("ruler_descent",8)
+	hero.transform = original
+	hero.camera.rotation.x = pitch
 	await key(KEY_3)
 	assert(hero.slot==2 and hero.rig.guns[2].visible)
 	await key(KEY_R)
