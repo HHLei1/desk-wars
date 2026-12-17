@@ -155,17 +155,21 @@ def globe():
         r=(4-h*h)**.5
         oval((r*sin(a),r*cos(a),3+h),(.52,.57,.38),MINT)
 
-def ammo():
-    box((0,0,0),(.73,.42,.52),NAVY,.075)
-    for i in range(5): box((i*.112-.224,-.209,0),(.072,.033,.26),"7ddfff")
-    box((0,0,.22),(.75,.44,.11),TEAL)
 def tape():
-    ring((0,0,0),.26,.12,WHITE)
-    box((.26,0,0),(.39,.22,.42),RED)
-    for a in [0,pi/2]: box((.26,-.12,0),(.09,.04,.29),WHITE,.008,(0,a,0))
+    box((0,0,0),(.92,.39,.66),RED,.089)
+    cross=[(-1,3),(1,3),(1,1),(3,1),(3,-1),(1,-1),(1,-3),(-1,-3),(-1,-1),(-3,-1),(-3,1),(-1,1)]
+    for side in [-1,1]:
+        box((0,side*.125,0),(.894,.201,.624),WHITE,.075)
+        glyph(cross,(0,side*.226,0),.068,.068,RED,.009)
+        box((side*.156,0,.38),(.066,.12,.15),RED)
+    box((0,0,.452),(.378,.12,.068),RED)
+
+if "--medkit" in sys.argv:
+    export("tape",tape)
+    sys.exit(0)
 
 for i in range(3): export('book'+str(i),lambda:book(i))
-for build in (monitor,keyboard,lamp,fan,soda_cup,speaker,ruler,window,posters,cup,case,board,podium,globe,ammo,tape):
+for build in (monitor,keyboard,lamp,fan,soda_cup,speaker,ruler,window,posters,cup,case,board,podium,globe,tape):
     export(build.__name__,build)
 export("desk",lambda:box((0,0,0),(34,34,1),"c67a40",.14))
 export("wall",lambda:box((0,0,0),(1,1,1),"cfa994",.016))

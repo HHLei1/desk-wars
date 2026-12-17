@@ -27,6 +27,7 @@ var damage_time := 0.0
 var damage_angle := 0.0
 var shake := 0.0
 var slowed := false
+var foam_time := 0.
 var touch_move := Vector2.ZERO
 var touch_fire := false
 var actions := {}
@@ -62,6 +63,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func switch(next: int) -> void:
 	if slot != next:
 		slot = next
+		rig.pose(slot,bob,0.,slash_time)
 		reload_time = 0
 		recoil = 0.6
 		AudioManager.play("click")
@@ -111,9 +113,7 @@ func play_frame(dt: float) -> void:
 	if reload_time > 0:
 		reload_time -= dt
 		if reload_time <= 0:
-			var amount := mini(GameState.capacity(slot)-GameState.ammo[slot],GameState.stock[slot])
-			GameState.ammo[slot] += amount
-			GameState.stock[slot] -= amount
+			GameState.ammo[slot] = GameState.capacity(slot)
 		return
 	if slash_time>0.32:
 		return
@@ -122,8 +122,8 @@ func play_frame(dt: float) -> void:
 	if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or not NetManager.game.hud.touch.enabled():
 		trigger = trigger or (Input.is_action_pressed("shoot") if slot == 0 else pressed("shoot"))
 	if pressed("reload") or GameState.ammo[slot] == 0:
-		if GameState.stock[slot]>0 and GameState.ammo[slot]<GameState.capacity(slot):
-			reload_length = GameState.GUNS[slot][7]/(1.35 if GameState.sticker == GameState.QUICK else 1.0)
+		if GameState.ammo[slot]<GameState.capacity(slot):
+			reload_length = GameState.GUNS[slot][5]/(1.35 if GameState.sticker == GameState.QUICK else 1.0)
 			reload_time = reload_length
 			AudioManager.play("reload")
 			return
@@ -152,7 +152,8 @@ func move(dt: float) -> void:
 		dash_cooldown = 0.9
 		if not skill:
 			AudioManager.play("skill")
-	slowed = false
+	foam_time = maxf(0.,foam_time-dt)
+	slowed = foam_time>0
 	for area: Area3D in get_tree().get_nodes_in_group("ink"):
 		if area.overlaps_body(self):
 			slowed = true
@@ -219,6 +220,9 @@ func fire() -> void:
 				var power: float = gun[1]*(gun[2] if head else 1.0)
 				body.call("take_hit",power*multiplier(),dir*(2 if slot == 0 else 5),head,false)
 				hit_time = 0.16
+		# A wall inside the viewmodel must never send a tracer back at the eye.
+		if (end-muzzle).dot(forward)<=0:
+			end = muzzle
 		hits.append([NetManager.pack(end),surface,i*2.4,NetManager.pack(normal)])
 	NetManager.relay({k="p_fire",slot=slot,a=NetManager.pack(muzzle),b=hits[0][0],hits=hits,sound=gun[0]})
 	Shot.volley(get_parent(),muzzle,slot,hits)
@@ -236,10 +240,10 @@ func multiplier() -> float:
 func slash() -> void:
 	NetManager.relay({k="p_slash",p=NetManager.pack(position)})
 	slash_time = 0.65
-	Shot.cross_cut(camera)
+	Shot.cross_cut(rig.blades,.21)
 	reload_time = 0
 	AudioManager.play("snip")
-	ComicText.pop(get_parent(),camera.global_position+camera.global_basis*Vector3(-2.1,.85,-3.2),"咔嚓！")
+	ComicText.pop(get_parent(),camera.global_position+camera.global_basis*Vector3(-1.55,.68,-3.2),"咔嚓！")
 	for enemy: Node3D in get_tree().get_nodes_in_group(target_group()):
 		if enemy.collision_layer == 0:
 			continue
@@ -304,6 +308,7 @@ func touch_look(motion: Vector2,assist: bool) -> void:
 	camera.rotation.x = clampf(camera.rotation.x-motion.y*speed,-1.48,1.48)
 
 func reset_life() -> void:
+	foam_time = 0.
 	guard = 0.
 	dash_time = 0.
 	dash_cooldown = 0.

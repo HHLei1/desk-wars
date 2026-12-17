@@ -244,7 +244,7 @@ func tick(dt: float) -> void:
 				var item := Pickup.new()
 				game.arena.add_child(item)
 				item.position = game.arena.supply_points[i]
-				item.setup(p,i%2==0)
+				item.setup(p)
 				supplies.append(item)
 		if uid == host:
 			clock_due -= dt
@@ -291,7 +291,6 @@ func reenter() -> void:
 	game.player.reset_life()
 	GameState.hp = GameState.max_hp()
 	GameState.ammo.assign([24,6])
-	GameState.stock.assign([120,36])
 
 func check_team(dt: float) -> void:
 	var living := []
@@ -363,7 +362,7 @@ func dispatch(sender: int,d: Dictionary) -> void:
 		"p_slash":
 			avatar.slash = .42
 			if avatar.rig:
-				Shot.cross_cut(avatar.rig,1.3)
+				Shot.cross_cut(avatar.blades,.32)
 			AudioManager.play("snip")
 		"hit_p":
 			if pvp() and int(d.target)==uid and GameState.hp>0:
@@ -430,5 +429,5 @@ func host_event(key: String,d: Dictionary) -> void:
 			var shot := Shot.new()
 			game.arena.add_child(shot)
 			shot.position = vec(d.p)
-			shot.launch(enemies.get(int(d.eid)),game.player,vec(d.dir),d.dmg,d.ring)
+			shot.launch(enemies.get(int(d.eid)),game.player,vec(d.dir),d.dmg,d.style)
 			AudioManager.play("stapler" if d.dmg==24 else "pencil")

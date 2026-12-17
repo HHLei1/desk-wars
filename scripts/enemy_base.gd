@@ -7,10 +7,11 @@ const Player := preload("res://scripts/player.gd")
 const ComicText := preload("res://scripts/comic_popup.gd")
 const Shot := preload("res://scripts/projectile.gd")
 const Pickup := preload("res://scripts/pickup.gd")
-enum { NOTE, COMPASS, SNIPER, BOSS }
+enum { NOTE, BATTERY, SNIPER, BOSS, SODA, CLIP }
 const DATA := [
-	["sticky",45,5.4,10,1.75,0.53],["compass",75,6.8,18,2.05,0.49],
-	["sniper",60,3.6,20,2.25,0.42],["boss",420,4.5,24,3.75,1.05]
+	["sticky",45,5.4,10,1.75,0.53],["battery",75,6.8,18,2.05,0.49],
+	["sniper",60,3.6,9,2.25,0.42],["boss",420,4.5,24,3.75,1.05],
+	["soda",52,5.2,12,1.85,.52],["clip",48,5.8,14,1.88,.54]
 ]
 var kind: int
 var health: float
@@ -28,6 +29,12 @@ var cooldown := 0.0
 var windup := 0.0
 var rush := 0.0
 var attack := 0
+var airborne := false
+var burst := 0
+var burst_delay := 0.
+var echo := 0.
+var flank := 1.
+var mark := Vector3.ZERO
 var locked: Vector3
 var push := Vector3.ZERO
 var route := Vector3.ZERO
@@ -75,6 +82,8 @@ func _physics_process(dt: float) -> void:
 	cooldown -= dt
 	route_time -= dt
 	if puppet:
+		if kind==SNIPER and windup>0:
+			sight(position+Vector3.UP*height*.63)
 		position = position.lerp(dest,1.-exp(-18.*dt))
 		if model.torso:
 			model.pose(age,facing,windup>0,rush>0,flash>0)
@@ -97,47 +106,76 @@ func _physics_process(dt: float) -> void:
 	var query := PhysicsRayQueryParameters3D.create(eye,aim,1)
 	var clear := get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 	var motion := Vector3.ZERO
-	if rush>0:
+	if echo>0:
+		echo -= dt
+		if echo<=0:
+			shoot(position+Vector3.UP*.12,Vector3.ZERO,"bell")
+	if airborne:
+		motion = locked
+		if velocity.y<=0 and is_on_floor():
+			airborne = false
+			rush = 0.
+			motion = Vector3.ZERO
+			shoot(position+Vector3.UP*.12,Vector3.ZERO,"slam" if kind==BOSS else "bite")
+			if kind==BOSS:
+				summon.emit()
+				attack = 1
+			cooldown = 1.25
+	elif rush>0:
 		rush -= dt
-		motion = locked*(23 if kind == COMPASS else 18)
+		motion = locked*23.
 		if horizontal<=spacing()+.05 and absf(offset.y)<1.65 and clear:
 			motion = Vector3.ZERO
 			push = -forward*5.
 			target.call("hurt",DATA[kind][3],position)
 			rush = 0
-		if rush <= 0 or is_on_wall():
+		if rush<=0 or is_on_wall():
 			rush = 0
-			if kind == BOSS:
-				shoot(position+Vector3.UP*0.15,Vector3.ZERO,true)
-				ComicText.pop(arena,eye,"嘭！")
-				attack = 1
+			shoot(position+Vector3.UP*.12,Vector3.ZERO,"electric")
+	elif burst>0:
+		burst_delay -= dt
+		if burst_delay<=0:
+			shoot(eye,eye.direction_to(mark)*42.,"ink")
+			burst_delay = .12
+			burst -= 1
 	elif windup>0:
 		windup -= dt
-		if kind == SNIPER:
-			if not clear:
-				windup = 0
-				cooldown = 0.4
-			else:
-				if is_instance_valid(laser):
-					laser.queue_free()
-				laser = Shot.line(arena,eye,aim,Color("ff0022"),0.05)
-				if windup<=0:
-					shoot(eye,eye.direction_to(aim))
-					cooldown = 1.65
-		elif windup<=0:
-			if kind == COMPASS or attack == 0:
-				rush = 0.36 if kind == COMPASS else 0.61
-			elif attack == 1:
-				for i in range(-2,3):
-					shoot(eye,eye.direction_to(aim).rotated(Vector3.UP,i*0.22))
-				attack = 2
-			else:
-				summon.emit()
-				attack = 0
+		if kind==SNIPER:
+			sight(eye)
+		if windup<=0:
 			cooldown = 1.65
+			match kind:
+				NOTE:
+					shoot(eye,eye.direction_to(mark)*15.,"paper")
+				SODA:
+					var flight := clampf(horizontal/10.,.76,1.55)
+					shoot(eye,(mark-Vector3.UP-eye)/flight+Vector3.UP*9.*flight,"foam")
+					cooldown = 3.
+				BATTERY:
+					rush = .43
+				SNIPER:
+					burst = 3
+					burst_delay = 0.
+					flank *= -1.
+				CLIP,BOSS:
+					if attack==0:
+						var flight := 1.13
+						locked = (mark-position-Vector3.UP*1.05)/flight
+						velocity.y = locked.y+12.*flight
+						locked.y = 0
+						rush = flight
+						airborne = true
+					elif attack==1:
+						shoot(position+Vector3.UP*.12,Vector3.ZERO,"bell")
+						echo = .48
+						attack = 2
+					else:
+						for i in range(-3,4):
+							shoot(eye,eye.direction_to(mark).rotated(Vector3.UP,i*.17)*16.,"gear")
+						attack = 0
 	else:
 		var dir := forward
-		var climbing := target.position.y>=Arena.DECK-.12 and kind!=SNIPER
+		var climbing := position.y<Arena.DECK-.15 and (target.position.y>=Arena.DECK-.12 or kind==SNIPER)
 		if climbing or not clear or is_on_wall() or stuck>0.16:
 			if route_time<=0:
 				route = arena.upper_waypoint(position,target.position) if climbing else arena.waypoint(position,target.position)
@@ -145,30 +183,26 @@ func _physics_process(dt: float) -> void:
 			dir = Vector3(route.x-position.x,0,route.z-position.z).normalized()
 		elif route_time > 0 and position.distance_to(route)>0.4:
 			dir = Vector3(route.x-position.x,0,route.z-position.z).normalized()
-		if clear and (not climbing or absf(offset.y)<.6):
+		if clear and not climbing:
 			match kind:
 				NOTE:
-					if distance>2:
-						dir = dir.rotated(Vector3.UP,0.16*sin(age*5))
-					elif cooldown<=0 and is_on_floor():
-						velocity.y = 4
-					if horizontal<=1.97 and absf(offset.y)<1.55 and cooldown<=0:
-						push = -forward*4.
-						target.call("hurt",10,position)
-						cooldown = 1.05
-					if horizontal<=spacing():
-						dir = Vector3.ZERO
-				COMPASS:
-					if distance<7 and cooldown<=0:
-						charge(0.55,forward)
+					if distance<12 and position.y<Arena.DECK-.15:
+						dir = dir.rotated(Vector3.UP,signf(sin(age*4.))* (1.9 if distance<6 else 1.04))
+						if is_on_floor() and sin(age*8.)>.6:
+							velocity.y = 4.6
+				SODA:
+					if distance<12:
+						dir = -forward if distance<7 else Vector3.ZERO
 				SNIPER:
-					if distance<=20 and cooldown<=0:
-						charge(1.1,forward)
-					if distance<20:
-						dir = -forward if distance<12 else Vector3.ZERO
-				BOSS:
-					if cooldown<=0 and (attack!=0 or distance<12):
-						charge(0.72,forward)
+					if cooldown>.64:
+						dir = forward.rotated(Vector3.UP,flank*PI*.5)
+					elif position.y>=Arena.DECK-.15:
+						dir = Vector3.ZERO
+		if (not climbing or kind in [SNIPER,CLIP]) and cooldown<=0 and is_on_floor() and (clear or (kind==CLIP and offset.y>1.)):
+			var ranges := [13.,9.,26.,14.,16.,10.]
+			if distance<ranges[kind] or (kind==BOSS and attack!=0):
+				mark = aim
+				charge([.38,.55,1.05,.72,.78,.52][kind],forward)
 		motion = dir*float(DATA[kind][2])
 		for other: Node3D in get_tree().get_nodes_in_group("enemy"):
 			if other != self:
@@ -194,7 +228,7 @@ func _physics_process(dt: float) -> void:
 	move_and_slide()
 	stuck = stuck+dt if motion.length()>1 and position.distance_to(before)<dt*0.8 else 0.0
 	if model.torso:
-		model.pose(age,locked if rush>0 else forward,windup>0,rush>0,flash>0)
+		model.pose(age,locked.normalized() if rush>0 else forward,windup>0,rush>0,flash>0)
 
 func separate(hero: Node3D,motion: Vector3,dt: float) -> Vector3:
 	if absf(position.y-hero.position.y)>height:
@@ -205,18 +239,30 @@ func separate(hero: Node3D,motion: Vector3,dt: float) -> Vector3:
 	var normal := away.normalized() if away.length_squared()>.0001 else Vector3.RIGHT
 	return motion+normal*maxf(0.,-gap*(14. if gap<0 else 1./dt)-motion.dot(normal))
 
+func sight(eye: Vector3) -> void:
+	if is_instance_valid(laser):
+		laser.queue_free()
+	laser = Shot.line(arena,eye,mark,Color("ff0022"),.05)
+
 func charge(seconds: float,dir: Vector3) -> void:
 	windup = seconds
 	locked = dir
-	ComicText.pop(arena,position+Vector3.UP*height,"危险！",Color("ff3030"))
+	warn_attack()
+
+func warn_attack() -> void:
+	var text: String = ["飞镖！","滋啦！","锁定！","重砸！","滋滋！","咔哒！"][kind]
+	if kind==BOSS:
+		text = ["重砸！","叮铃铃！","齿轮！"][attack]
+	ComicText.pop(arena,position+Vector3.UP*height,text,Color("ff3030"))
 	AudioManager.play("alert")
 
-func shoot(at: Vector3,dir: Vector3,ring: bool=false) -> void:
-	NetManager.relay({k="e_shot",eid=net_id,p=NetManager.pack(at),dir=NetManager.pack(dir),dmg=DATA[kind][3],ring=ring})
+func shoot(at: Vector3,initial: Vector3,style: String) -> void:
+	var power: float = DATA[kind][3]
+	NetManager.relay({k="e_shot",eid=net_id,p=NetManager.pack(at),dir=NetManager.pack(initial),dmg=power,style=style})
 	var shot := Shot.new()
 	arena.add_child(shot)
 	shot.position = at
-	shot.launch(self,player,dir,DATA[kind][3],ring)
+	shot.launch(self,player,initial,power,style)
 	AudioManager.play("stapler" if kind == BOSS else "pencil")
 
 func repel(force: Vector3) -> void:
@@ -245,10 +291,7 @@ func take_hit(amount: float,force: Vector3,crit: bool,finisher: bool) -> void:
 		call_deferred("remove_meta","crit_frame")
 	if health>0:
 		return
-	var drops := 0
-	for i in 2:
-		if finisher or randf() < (0.28 if i==0 else 0.4):
-			drops |= 1<<i
+	var drops := int(finisher or randf()<.28)
 	NetManager.relay({k="e_die",eid=net_id,drops=drops})
 	die(drops)
 
@@ -258,12 +301,11 @@ func die(drops: int) -> void:
 	GameState.record_kill()
 	AudioManager.play("poof")
 	ComicText.pop(arena,position+Vector3.UP,"噗！",Color.WHITE)
-	for i in 2:
-		if drops & (1<<i):
-			var item := Pickup.new()
-			arena.add_child(item)
-			item.position = position+Vector3(i-0.5,0.68,0)
-			item.setup(player,i==0)
+	if drops:
+		var item := Pickup.new()
+		arena.add_child(item)
+		item.position = position+Vector3.UP*.68
+		item.setup(player)
 	if DisplayServer.get_name() != "headless":
 		confetti()
 	died.emit(kind)
@@ -287,7 +329,7 @@ func confetti() -> void:
 
 func snapshot() -> Array:
 	var flags := int(windup>0)+2*int(flash>0)+4*int(rush>0)
-	return [net_id,kind,position.x,position.y,position.z,atan2(facing.x,facing.z),health,DATA[kind][1],flags]
+	return [net_id,kind,position.x,position.y,position.z,atan2(facing.x,facing.z),health,DATA[kind][1],flags,attack,NetManager.pack(mark)]
 
 func sync(row: Array) -> void:
 	dest = Vector3(row[2],row[3],row[4])
@@ -295,6 +337,10 @@ func sync(row: Array) -> void:
 	locked = facing
 	health = row[6]
 	var flags := int(row[8])
+	attack = int(row[9])
+	mark = NetManager.vec(row[10])
+	if flags&1 and windup<=0:
+		warn_attack()
 	windup = .1 if flags&1 else 0.
 	flash = .1 if flags&2 else 0.
 	rush = .1 if flags&4 else 0.

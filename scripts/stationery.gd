@@ -1,6 +1,6 @@
 extends "res://scripts/comic_rig.gd"
 
-enum { NOTE, COMPASS, SNIPER, BOSS }
+enum { NOTE, BATTERY, SNIPER, BOSS, SODA, CLIP }
 var kind: int
 var torso: Node3D
 var legs: Array[Node3D] = []
@@ -17,16 +17,13 @@ var jaw: Node3D
 var phase: int
 var hammer: Node3D
 var punk := false
+var spring: Node3D
 var stomped := false
 var eraser_boss := false
 
 func build(type: int,serial: int) -> void:
 	kind = type
-	var skin: String = ["enemy_sticky_note","enemy_battery","sniper","boss_alarm_clock"][kind]
-	if type==NOTE:
-		skin = ["enemy_sticky_note","clip","enemy_soda_can"][posmod(serial-1,3)]
-	elif type==COMPASS and serial%2==0:
-		skin = "clip"
+	var skin: String = ["enemy_sticky_note","enemy_battery","sniper","boss_alarm_clock","enemy_soda_can","clip"][kind]
 	# Both online peers see the same clock. Solo eraser runs get a matching boss.
 	eraser_boss = type==BOSS and not NetManager.active and GameState.hero==1
 	if eraser_boss:
@@ -34,6 +31,7 @@ func build(type: int,serial: int) -> void:
 	punk = skin=="enemy_soda_can"
 	torso = Models.mount(self,skin,materials)
 	torso.scale = Vector3.ONE*float({"enemy_sticky_note":.87,"enemy_soda_can":.71,"clip":.81,"enemy_battery":.99,"sniper":1.,"boss_alarm_clock":.72,"boss_eraser":1.}[skin])
+	spring = torso.find_child("Spring",true,false)
 	phase = serial*17
 	jaw = torso.find_child("Jaw",true,false)
 	for side in ["L","R"]:
@@ -88,9 +86,19 @@ func pose(age: float,dir: Vector3,charging: bool,rushing: bool,hit: bool) -> voi
 	torso.position.y = absf(stride)*(.138 if kind==NOTE else .073)
 	torso.rotation.z = stride*.055
 	torso.rotation.x = .23 if charging else (.32 if rushing else .015)
+	if charging and punk:
+		torso.rotation.z += .16*sin(frame*2.)
+		if frame%2==0:
+			puff(1.)
+	if charging and kind==BATTERY:
+		preload("res://scripts/projectile.gd").sparks(get_parent().get_parent(),global_position+Vector3.UP,Color.CYAN,1)
+	if spring:
+		spring.scale.y = .38 if charging else (1.19 if rushing else 1.)
+	if kind==CLIP:
+		jaw.scale.y = 1.96 if rushing else (.26 if charging else .84)
 	for i in legs.size():
 		var swing := stride*(1 if i else -1)
-		legs[i].rotation.x = -1.05 if charging and kind==COMPASS else swing*(.75 if kind==NOTE else .34)
+		legs[i].rotation.x = -1.05 if charging and kind==BATTERY else swing*(.75 if kind==NOTE else .34)
 		if i<arms.size():
 			arms[i].rotation.x = -2.3 if charging else (-1.25 if rushing else -.61-swing*.86)
 	if beacon:

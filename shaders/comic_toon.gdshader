@@ -21,7 +21,7 @@ void fragment(){
 	vec2 p = FRAGCOORD.xy;
 	vec2 grid = mat2(vec2(.866,.5),vec2(-.5,.866))*p/4.;
 	float dots = 1.-smoothstep(.15,.32,length(fract(grid)-.5));
-	print_mask = (.115*dots+.055*step(.86,fract((p.x+p.y)/7.)));
+	print_mask = (.36*dots+.19*step(.84,fract((p.x+p.y)/7.))+.14*step(.88,fract((p.x-p.y)/8.)));
 	vec3 ink = paint.rgb;
 	vec2 uv = vec2(local.x+local.y*.58,local.z+local.y*.82);
 	vec3 paper = texture(grain,uv*(hand ? 2. : .42)).rgb;
@@ -46,33 +46,40 @@ void fragment(){
 	float facing = clamp(dot(NORMAL,VIEW),0.,1.);
 	edge = 1.-edge_ink*(1.-smoothstep(.075,.31,facing))*.99;
 	EMISSION = ink*glow + vec3(flash);
-	if(hand) EMISSION += ink*.025;
+	if(hand) EMISSION += ink*vec3(.21,.15,.095);
 
 	if(steel){
 		float strip = dot(reflect(-VIEW,NORMAL),normalize(vec3(.2,1.,.35)));
-		ink *= .16+.52*smoothstep(-.55,.1,strip);
-		EMISSION += vec3(.91,.83,.81)*(.7*pow(abs(strip),6.)+.58*smoothstep(.83,.96,cos(strip*12.)));
+		ink *= .16+.52*step(-.1,strip);
+		EMISSION += vec3(.91,.83,.81)*(.62*step(.89,abs(strip))+.52*step(.93,cos(strip*12.)));
 		ROUGHNESS = .19;
 	}
-	if (hand) ink *= .24+.76*smoothstep(0.,.57,dot(NORMAL,VIEW));
+	if(!oak){
+		float key = dot(NORMAL,normalize(vec3(-.38,.81,.43)));
+		ink *= mix(vec3(.61,.59,.93),vec3(1.),step(-.14,key));
+		ink *= 1.-print_mask*(1.-step(.36,key));
+		EMISSION += vec3(.38,.28,.19)*step(facing,.235)*step(.18,key);
+	}
 	if (OUTPUT_IS_SRGB) {
-		ink *= hand ? vec3(.78,.68,.62) : (oak ? vec3(.75,.68,.61) : vec3(.91));
+		ink *= hand ? vec3(1.07,.98,.94) : (oak ? vec3(.75,.68,.61) : vec3(.91));
 		EMISSION *= .63;
 	}
 	EMISSION *= edge;
-	ALBEDO = ink*(1.-print_mask)*edge;
+	ALBEDO = ink*edge;
 }
 
 void light(){
-	float d = max(dot(NORMAL,LIGHT),0.);
-	float band = .65*d+.11*smoothstep(.0,.09,d)+.19*smoothstep(.52,.64,d);
-	float power = band*ATTENUATION;
-	if(hand && LIGHT_IS_DIRECTIONAL) power = .34*max(0.,dot(NORMAL,normalize(vec3(.18,.9,.42))));
+	float d = dot(NORMAL,LIGHT);
+	if(hand && LIGHT_IS_DIRECTIONAL) d = dot(NORMAL,normalize(vec3(-.38,.81,.43)));
+	float band = .37*step(.02,d)+.55*step(.56,d);
+	if(hand && LIGHT_IS_DIRECTIONAL) band *= .49;
 	vec3 energy = LIGHT_COLOR/PI;
 	if (OUTPUT_IS_SRGB && LIGHT_IS_DIRECTIONAL) energy *= oak ? .69 : .87;
-	DIFFUSE_LIGHT += energy * power / (1.-print_mask*min(1.,power*1.6));
-	float gloss = max(dot(NORMAL,normalize(LIGHT+VIEW)),0.);
-	float spec = pow(gloss,steel ? 78. : 32.)*(steel ? .91 : .061);
+	float power = band*ATTENUATION;
+	vec3 tint = mix(vec3(.65,.63,1.),vec3(1.,.96,.87),step(.32,power));
+	DIFFUSE_LIGHT += energy * tint * power * (1.-print_mask*(1.-step(.42,power)));
+	float gloss = dot(NORMAL,normalize(LIGHT+VIEW));
+	float spec = step(steel ? .976 : .986,gloss)*(steel ? .76 : .105);
 	if(oak){
 		// Broad window reflection, broken up by the cross-grain normal.
 		vec3 ray = mat3(VIEW_MATRIX)*normalize(vec3(.29,.23,-.94));

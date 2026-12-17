@@ -25,10 +25,10 @@ static func mount(parent: Node3D,id: String,cache: Dictionary,hand := false) -> 
 	return root
 
 static func finish_material(id: String,code: String,hand: bool) -> Material:
-	if code=="336cc7":
+	if code in ["336cc7","97cfe3"]:
 		var shell := StandardMaterial3D.new()
 		shell.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		shell.albedo_color = Color(.13,.41,.91,.64)
+		shell.albedo_color = Color(.62,.82,.95,.26) if hand else Color(.13,.41,.91,.64)
 		shell.roughness = .21
 		shell.rim_enabled = true
 		return shell
@@ -39,7 +39,7 @@ static func finish_material(id: String,code: String,hand: bool) -> Material:
 	mat.set_shader_parameter("oak",id=="desk")
 	mat.set_shader_parameter("hand",hand)
 	mat.set_shader_parameter("steel",code in ["bbb7c4","c6bfcc","b49874"])
-	mat.set_shader_parameter("wear",id.begins_with("book") or id in ["ruler","posters","cannon","enemy_soda_can"])
+	mat.set_shader_parameter("wear",id.begins_with("book") or id in ["ruler","posters","enemy_soda_can"] or (id=="cannon" and code=="ffb718"))
 	if code in ["3565ff","bfffff","ff4725"]:
 		mat.set_shader_parameter("glow",1.8)
 	elif code=="fff4ba":

@@ -19,6 +19,8 @@ func shot(id: String,frames := 4) -> void:
 		await get_tree().process_frame
 		RenderingServer.force_draw(false)
 		var dir := ProjectSettings.globalize_path("res://tmp_shots/")
+		if RenderingServer.get_rendering_device()==null:
+			dir += "gl_compatibility/"
 		DirAccess.make_dir_recursive_absolute(dir)
 		var result := get_viewport().get_texture().get_image().save_png(dir+id+".png")
 		assert(result == OK)
@@ -72,11 +74,13 @@ func _ready() -> void:
 	await wait_frames(8)
 	Input.action_release("shoot")
 	assert(GameState.ammo[0]<24)
+	for i in 2:
+		assert(game.player.rig.tips[i].position.z<-.5)
 	await key(KEY_R)
 	assert(game.player.reload_time>0)
 	await key(KEY_2)
 	assert(game.player.slot==1 and game.player.rig.guns[1].visible)
-	await shot("stapler")
+	await shot("stapler_combat")
 	await wait_frames(4)
 	Input.action_press("shoot")
 	await wait_frames(3)
@@ -85,7 +89,7 @@ func _ready() -> void:
 	await wait_frames(34)
 	await key(KEY_F)
 	assert(game.player.slash_time>0 and game.player.rig.guns[2].visible)
-	await shot("snip")
+	await shot("snip_combat")
 	assert(absf(game.player.rig.blades[0].rotation.y)>.3)
 	while game.player.slash_time>.341:
 		await wait_frames(1)
@@ -97,6 +101,7 @@ func _ready() -> void:
 	assert(GameState.ammo[0]==24)
 	await check_combat()
 	await check_upgrades()
+	await check_attacks()
 	for level in 2:
 		for wave in 3:
 			assert(game.remaining == [[5,8,11],[10,12,1]][level][wave])
@@ -107,7 +112,8 @@ func _ready() -> void:
 				game.player.camera.rotation.x = -.107
 				game.player.rotation.y = -.031
 				await wait_frames(36)
-				await shot("ref_compare")
+				game.player.fire()
+				await shot("ref_compare",2)
 				await wait_frames(29)
 				await shot("level1_combat")
 				game.player.camera.rotation.x = 0
@@ -115,13 +121,14 @@ func _ready() -> void:
 				await wait_frames(18)
 			if level==1 and wave==2:
 				var elapsed := 0
-				while game.hud.boss.position.distance_to(game.player.position)>8.1 and elapsed<160:
+				while not game.hud.boss.airborne and elapsed<220:
 					await wait_frames(1)
 					elapsed += 1
 				assert(game.hud.boss.rush>0)
 				await shot("level2_boss")
 				game.player.guard=15.0
 				await wait_frames(480-elapsed)
+				assert(seen.has("slam") and seen.has("bell") and seen.has("gear"))
 				assert(game.remaining>=3)
 			for mob: Enemy in get_tree().get_nodes_in_group("enemy"):
 				if DisplayServer.get_name()!="headless":
@@ -158,11 +165,11 @@ func check_combat() -> void:
 	hero.fire()
 	assert(mob.health==1 and GameState.crits==1)
 	GameState.hp = 75
-	GameState.stock.assign([40,12])
+	assert(GameState.ammo_text(0)=="23/∞")
 	hero.slash()
 	assert(game.remaining==4)
 	await wait_frames(24)
-	assert(GameState.hp==93 and GameState.stock==[58,18])
+	assert(GameState.hp==93 and GameState.ammo==[23,6])
 	hero.position = Vector3(9,0.02,-6)
 	await wait_frames(5)
 	assert(hero.slowed)
@@ -184,7 +191,7 @@ func check_upgrades() -> void:
 	hero.velocity = Vector3.ZERO
 	hero.camera.rotation.x = -.089
 	game.spawn(Enemy.SNIPER,Vector3(17,0,-16))
-	game.spawn(Enemy.COMPASS,Vector3(2,.05,4.7))
+	game.spawn(Enemy.BATTERY,Vector3(2,.05,4.7))
 	game.spawn(Enemy.SNIPER,Vector3(4,.05,4.6))
 	cast = get_tree().get_nodes_in_group("enemy")
 	for i in cast.size():
@@ -197,12 +204,23 @@ func check_upgrades() -> void:
 			mob.model.pose(3.,mob.position.direction_to(hero.position),i==1,i==2,false)
 			assert(mob.model.jaw and mob.model.eyes.size()==2)
 	await shot("faces",36)
+	var kit := preload("res://scripts/pickup.gd").new()
+	game.arena.add_child(kit)
+	kit.setup(hero)
+	kit.position = hero.position+Vector3(-.36,1.28,-1.9)
+	await shot("medkit")
+	kit.queue_free()
 	for mob: Enemy in cast:
 		mob.position = Vector3(17,0,-16)
 	hero.position = Vector3(0,.05,10)
+	hero.camera.rotation.x = -.09
+	hero.slash()
+	await shot("snip",9)
+	await shot("pinch",6)
+	await wait_frames(26)
 	hero.camera.rotation.x = -.29
 	hero.switch(1)
-	await wait_frames(6)
+	await shot("stapler",6)
 	hero.fire()
 	await wait_frames(9)
 	hero.switch(0)
@@ -239,5 +257,46 @@ func check_upgrades() -> void:
 	await wait_frames(9)
 	assert(charger.rush<=0 and charger.push.z<0.)
 	assert(hero.position.distance_to(charger.position)>=1.89)
+	game.command("restart",0)
+	await wait_frames(5)
+
+var seen := {}
+func _physics_process(_dt: float) -> void:
+	for style in ["paper","foam","puddle","bite","electric","ink","slam","bell","gear"]:
+		var count := get_tree().get_node_count_in_group("attack_"+style)
+		if count:
+			seen[style] = maxi(seen.get(style,0),count)
+
+func check_attacks() -> void:
+	seen.clear()
+	var hero := game.player
+	hero.immunity = 10.
+	for mob: Enemy in get_tree().get_nodes_in_group("enemy"):
+		mob.set_physics_process(false)
+	game.spawn(Enemy.SNIPER,Vector3(1,.05,-5))
+	game.spawn(Enemy.BATTERY,Vector3(-3,.05,4))
+	var cast := get_tree().get_nodes_in_group("enemy")
+	for i in [0,1,2,5,6]:
+		var mob: Enemy = cast[i]
+		if i<3:
+			mob.position = Vector3(i*2-2,.05,2)
+		mob.set_physics_process(true)
+		mob.mark = hero.position+Vector3.UP*1.05
+		mob.charge(.25,mob.position.direction_to(hero.position))
+	GameState.ammo[0] = 0
+	await wait_frames(9)
+	if DisplayServer.get_name()!="headless":
+		assert(cast[1].model.spring.scale.y<.5)
+	await wait_frames(84)
+	print("Attack coverage ",seen)
+	assert(GameState.ammo_text(0)=="24/∞")
+	assert(seen.get("ink")==3 and seen.has("paper") and seen.has("bite") and seen.has("electric"))
+	assert(seen.has("foam") and seen.has("puddle") and hero.slowed)
+	GameState.sticker = GameState.DOUBLE
+	hero.switch(1)
+	GameState.ammo[1] = 0
+	await wait_frames(85)
+	assert(GameState.ammo_text(1)=="9/∞")
+	GameState.sticker = -1
 	game.command("restart",0)
 	await wait_frames(5)

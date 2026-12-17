@@ -75,7 +75,7 @@ func start_level() -> void:
 			var reward := preload("res://scripts/pickup.gd").new()
 			arena.add_child(reward)
 			reward.position = arena.supply_points[i]
-			reward.setup(player,i%2==0)
+			reward.setup(player)
 	player.defeated.connect(lose)
 	player.impact.connect(hitstop)
 	hud.player = player
@@ -101,7 +101,11 @@ func wave() -> void:
 				pos = Vector3(-10+5*i,0.1,-5-absf(i-2)*2)
 			elif kind == Enemy.BOSS:
 				pos = Vector3(0,0.1,-10)
-			spawn(kind,pos)
+			# Distribute the light wave slots explicitly so skins and AI share one network ID.
+			var role := kind
+			if kind==Enemy.NOTE:
+				role = [Enemy.NOTE,Enemy.CLIP,Enemy.SODA][i%3]
+			spawn(role,pos)
 
 func spawn(kind: int,pos: Vector3,eid := 0) -> void:
 	var mob := Enemy.new()

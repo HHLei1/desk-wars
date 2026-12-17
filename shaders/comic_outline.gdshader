@@ -7,7 +7,8 @@ void vertex(){
 	// Project the normal at this vertex, including perspective at screen edges.
 	vec2 dir = n.xy + pos.xy * n.z / max(.001,-pos.z);
 	dir /= max(.66,length(dir));
-	float nib = 1.+.045*sin(dot(VERTEX,vec3(47.,31.,12.)));
+	float nib = 1.+.24*sin(dot(VERTEX,vec3(17.,32.,19.))+n.y*2.)
+		+.105*sin(dot(VERTEX,vec3(49.,39.,61.))+floor(TIME*12.)*2.37);
 	float width = pixels*nib*clamp(VIEWPORT_SIZE.y/720.,.8,2.);
 	// Keep the depth bias proportional to a pixel even at arm's length.
 	pos.z += width * max(0.,-pos.z) / (VIEWPORT_SIZE.y*PROJECTION_MATRIX[1][1]);

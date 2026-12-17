@@ -56,7 +56,7 @@ func touch_test() -> void:
 	drag(8,Vector2(1080,454),Vector2(-32,0))
 	assert(game.player.rotation.y>yaw and game.player.touch_fire)
 	await delay(.14)
-	assert(GameState.ammo[0]<24)
+	assert(GameState.ammo[0]<24 and GameState.ammo_text(0).ends_with("/∞"))
 	await shot("touch_hud")
 	for id in [3,6,8]:
 		finger(id,Vector2.ZERO,false)
@@ -104,6 +104,10 @@ func _ready() -> void:
 			await wait_for(func(): return net.revive.has(2) and net.revive[2][1]>.5,"救援进度")
 			await wait_for(func(): return not ally.downed and absf(ally.hp-74.25)<.01,"恢复 55% 生命")
 			assert(Time.get_ticks_msec()-start>=1700)
+			var soda = net.enemies[3]
+			soda.mark = game.player.position+Vector3.UP
+			soda.charge(.4,Vector3.BACK)
+			await delay(.84)
 			net.stage("upgrade")
 			await delay(.2)
 			game.command("upgrade",0)
@@ -147,16 +151,20 @@ func guest(code: String) -> void:
 		assert(net.downed)
 		await wait_for(func(): return not net.downed,"队友救援")
 		assert(GameState.hp==74.25)
+		var soda = net.enemies[3]
+		assert(soda.kind==soda.SODA and soda.puppet)
+		await wait_for(func(): return soda.windup>0,"汽水炸弹预警同步")
+		await wait_for(func(): return get_tree().has_group("attack_foam"),"汽水炸弹同步")
 		await wait_for(func(): return GameState.level==1 and net.enemies.size()==10,"第二关同步")
 		await wait_for(func(): return game.hud.mode=="win","合作通关")
 	else:
 		assert(game.player.position.z<0)
-		# Stay outside the 4.5 m health magnet so a tape pickup cannot mask a headshot.
+		# Stay outside the 4.5 m health magnet so a medkit cannot mask a headshot.
 		game.player.position = Vector3(0,.05,1.4)
 		await wait_for(func(): return net.respawn>0,"重生倒计时")
 		assert(net.feed.size()==1)
 		await wait_for(func(): return GameState.hp==135,"对战重生")
-		assert(GameState.ammo==[24,6])
+		assert(GameState.ammo==[24,6] and GameState.ammo_text(1)=="6/∞")
 		await wait_for(func(): return game.hud.mode=="board","对战结束")
 		assert(net.scores[1][0]==1)
 	game.command("title",0)

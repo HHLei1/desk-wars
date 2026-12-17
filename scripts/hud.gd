@@ -24,7 +24,7 @@ var options := [0,1,2,3,4,5]
 var buttons: Array[Dictionary] = []
 var font := FontVariation.new()
 var heavy := FontVariation.new()
-var post := ColorRect.new()
+var post := MeshInstance3D.new()
 var lines := ColorRect.new()
 var sliders: Array[HSlider] = []
 
@@ -40,12 +40,16 @@ func _ready() -> void:
 	field(code,Rect2(663,403,183,69),NetManager.invite,4)
 	code.placeholder_text = "四位房号"
 	field(address,Rect2(330,556,633,57),NetManager.url,256)
-	post.size = size
-	post.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	post.show_behind_parent = true
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2,2)
+	if DisplayServer.get_name()!="headless":
+		post.mesh = quad
+	post.extra_cull_margin = 512.
+	post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var effect := ShaderMaterial.new()
 	effect.shader = preload("res://shaders/comic_post.gdshader")
-	post.material = effect
+	effect.render_priority = -120
+	post.material_override = effect
 	add_child(post)
 	lines.size = size
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -89,7 +93,7 @@ func _process(_dt: float) -> void:
 	copied -= _dt
 	post.visible = mode=="play"
 	if post.visible:
-		post.material.set_shader_parameter("action",1. if player.dash_time>0 else maxf(player.recoil,player.damage_time*2.))
+		post.material_override.set_shader_parameter("action",1. if player.dash_time>0 else maxf(player.recoil,player.damage_time*2.))
 	lines.visible = mode=="play" and player != null and player.dash_time>0
 	queue_redraw()
 
@@ -177,7 +181,7 @@ func _draw() -> void:
 		"help":
 			panel(Rect2(230,56,820,606),W,10)
 			words("操作说明",640,124,54,Y,12,true)
-			var rows := [["W A S D  /  鼠标","移动  /  瞄准"],["空格  /  Shift","跳跃  /  冲刺"],["鼠标左键  /  R","射击  /  换弹"],["1、2  /  滚轮","切换武器"],["F  /  鼠标右键","剪刀斩击杀必掉补给"],["Q  /  E","角色技能"],["Esc","暂停与设置"]]
+			var rows := [["W A S D  /  鼠标","移动  /  瞄准"],["空格  /  Shift","跳跃  /  冲刺"],["鼠标左键  /  R","射击 / 换弹（无限备弹）"],["1、2  /  滚轮","切换武器"],["F  /  鼠标右键","剪刀斩击杀必掉急救箱"],["Q  /  E","角色技能"],["Esc","暂停与设置"]]
 			for i in rows.size():
 				draw_line(Vector2(268,218+i*50),Vector2(1008,218+i*50),Color("adc6db"),2)
 				words(rows[i][0],438,195+i*50,23,B)
@@ -354,7 +358,7 @@ func combat() -> void:
 	words("[Q] "+(hero[3] if p.skill_time<=0 else "%.1f 秒"%p.skill_time),153,654,14,Y if p.skill_time<=0 else W)
 	var x := 550 if touch.enabled() else 1108
 	plaque(x,669,143,35)
-	words("%d/%d"%[GameState.ammo[p.slot],GameState.stock[p.slot]],x+91,686,25,W,2,true)
+	words(GameState.ammo_text(p.slot),x+91,686,25,W,2,true)
 	droplet(Vector2(x+20,688))
 	if touch.enabled():
 		return

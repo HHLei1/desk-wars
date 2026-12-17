@@ -169,7 +169,7 @@ def export(root, name):
     for obj in list(bpy.context.scene.objects):
         if obj.type != "MESH": continue
         p=obj.parent
-        while p != root and not p.name.startswith(("Arm","Leg","Bell","Clapper","Eye","Brow","Pupil","Jaw")):
+        while p != root and not p.name.startswith(("Arm","Leg","Bell","Clapper","Spring","Eye","Brow","Pupil","Jaw")):
             p=p.parent
         groups.setdefault(p,[]).append(obj)
     for p,items in groups.items():
@@ -279,13 +279,14 @@ def clock():
 
 def clip():
     root=start()
+    spring=pivot(root,"Spring",(0,0,1.38))
     part(root,"Fold","ink",(0,0,1.01),(1.48,.78,.99),bevel=.12)
     part(root,"Clip","yellow",(0,-.012,1.02),(1.46,.82,.95),bevel=.11)
     for s,side in SIDES:
         part(root,"Foot","yellow",(0,s*.4,.57),(1.56,.14,.14),(0,0,0),shape="oval")
         for d in (-1,1):
-            part(root,"Handle","steel",(d*.22,s*.17,1.64),(.074,.074,.65),(0,d*.31,0),shape="disc")
-        part(root,"HandleLoop","steel",(0,s*.17,2),(.68,.61,.21),FRONT,shape="ring")
+            part(spring,"Handle","steel",(d*.22,s*.17,.26),(.074,.074,.65),(0,d*.31,0),shape="disc")
+        part(spring,"HandleLoop","steel",(0,s*.17,.62),(.68,.61,.21),FRONT,shape="ring")
     face(root,.434,1,.95,"clip")
     limbs(root,.66,1,.56,"paper",.66)
     export(root,"clip")

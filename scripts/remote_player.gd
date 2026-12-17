@@ -55,6 +55,8 @@ func setup(id: int,peer: Dictionary,pos: Vector3,pvp: bool) -> void:
 	for weapon_id in Rig.Models.WEAPONS:
 		var gun := Rig.Models.mount(arms[1],weapon_id,rig.materials)
 		gun.find_child("Glove",true,false).hide()
+		for fingers in gun.find_children("Digits*","Node3D",true,false):
+			fingers.hide()
 		gun.position = Vector3(.36,-.4,.73)
 		gun.rotation.y = PI
 		gun.scale = Vector3.ONE*1.17
