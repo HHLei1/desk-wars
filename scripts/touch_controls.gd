@@ -94,6 +94,8 @@ func _input(event: InputEvent) -> void:
 func paint() -> void:
 	if hud.mode=="play" and enabled():
 		for key in BUTTONS:
+			if key=="reload" and hud.player.slot==2:
+				continue
 			var item: Array = BUTTONS[key]
 			var at: Vector2 = item[0]
 			var r: float = item[1]
@@ -102,7 +104,8 @@ func paint() -> void:
 			hud.draw_circle(at+Vector2(2,4),r+3,hud.K,true,-1,true)
 			hud.draw_circle(at,r,hud.K,true,-1,true)
 			hud.draw_circle(at,r-4,hud.Y if held else Color(fill,.89),true,-1,true)
-			hud.words(item[2],at.x,at.y,34 if key=="fire" else 23,hud.K,0,true)
+			var label: String = "斩击" if key=="fire" and hud.player.slot==2 else item[2]
+			hud.words(label,at.x,at.y,34 if key=="fire" else 23,hud.K,0,true)
 		var center := origin if move_finger>=0 else Vector2(188,439)
 		hud.draw_circle(center,93,Color(1,1,1,.23))
 		hud.draw_arc(center,93,0,TAU,64,hud.K,6,true)

@@ -221,7 +221,7 @@ func tick(dt: float) -> void:
 	if state_due <= 0:
 		state_due = .05
 		relay({k="p_state",p=pack(p.position),yaw=p.rotation.y,pitch=p.camera.rotation.x,
-			hp=GameState.hp,max_hp=GameState.max_hp(),slot=p.slot,hero=GameState.hero,
+			hp=GameState.hp,max_hp=GameState.max_hp(),slot=clampi(p.slot,0,2),hero=GameState.hero,
 			downed=downed,guard=p.guard>0,dash=p.dash_time>0,kills=scores[uid][0],deaths=scores[uid][1]})
 	feed_time -= dt
 	if feed_time <= 0 and feed:
@@ -356,6 +356,8 @@ func dispatch(sender: int,d: Dictionary) -> void:
 		"p_state":
 			avatar.sync(d)
 		"p_fire":
+			if int(d.slot) not in [0,1]:
+				return
 			Shot.volley(game.arena,vec(d.a),int(d.slot),d.get("hits",[[d.b,0,0,[]]]))
 			AudioManager.play("stapler" if d.slot else "pencil")
 			avatar.kick = .18

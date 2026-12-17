@@ -24,7 +24,8 @@ func shot(id: String) -> void:
 	if DisplayServer.get_name()=="headless":
 		return
 	await delay(.15)
-	await RenderingServer.frame_post_draw
+	await get_tree().process_frame
+	RenderingServer.force_draw(false)
 	var path := ProjectSettings.globalize_path("res://tmp_shots/")
 	DirAccess.make_dir_recursive_absolute(path)
 	assert(get_viewport().get_texture().get_image().save_png(path+id+".png")==OK)
@@ -61,6 +62,15 @@ func touch_test() -> void:
 	for id in [3,6,8]:
 		finger(id,Vector2.ZERO,false)
 	assert(game.player.touch_move==Vector2.ZERO and not game.player.touch_fire)
+	for expected in [1,2,0,1,2]:
+		finger(4,Vector2(1198,272))
+		finger(4,Vector2.ZERO,false)
+		await delay(.05)
+		assert(game.player.slot==expected)
+	finger(8,Vector2(1112,454))
+	await delay(.06)
+	assert(game.player.slash_time>0)
+	finger(8,Vector2.ZERO,false)
 	finger(2,Vector2(72,49))
 	assert(game.hud.mode=="pause")
 	game.hud.activate("assist",0)
@@ -116,7 +126,7 @@ func _ready() -> void:
 			net.stage("win")
 		else:
 			await wait_for(func(): return absf(ally.position.z-1.4)<.1,"对战分点出生与同步")
-			await delay(.2)
+			await wait_for(func(): return ally.slot==2 and ally.slash>0 and (not ally.rig or ally.guns[2].visible),"剪刀装备与斩击同步")
 			assert(ally.collision_layer==16 and net.supplies.size()==8)
 			game.player.fire()
 			await wait_for(func(): return ally.hp==91.,"对战爆头")
@@ -161,6 +171,22 @@ func guest(code: String) -> void:
 		assert(game.player.position.z<0)
 		# Stay outside the 4.5 m health magnet so a medkit cannot mask a headshot.
 		game.player.position = Vector3(0,.05,1.4)
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_3
+		key.pressed = true
+		Input.parse_input_event(key)
+		await delay(.06)
+		key.pressed = false
+		Input.parse_input_event(key)
+		assert(game.player.slot==2)
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.pressed = true
+		Input.parse_input_event(mouse)
+		await delay(.06)
+		mouse.pressed = false
+		Input.parse_input_event(mouse)
+		assert(game.player.slash_time>0)
 		await wait_for(func(): return net.respawn>0,"重生倒计时")
 		assert(net.feed.size()==1)
 		await wait_for(func(): return GameState.hp==135,"对战重生")

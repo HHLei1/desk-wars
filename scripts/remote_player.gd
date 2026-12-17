@@ -18,6 +18,7 @@ var rig: Rig
 var legs := []
 var arms := []
 var guns := []
+var blade_rest: Array[Transform3D] = []
 var blades: Array[Node3D] = []
 var bubble: MeshInstance3D
 var tag: Label3D
@@ -54,7 +55,8 @@ func setup(id: int,peer: Dictionary,pos: Vector3,pvp: bool) -> void:
 		arms.append(body.find_child("Arm"+side,true,false))
 	for weapon_id in Rig.Models.WEAPONS:
 		var gun := Rig.Models.mount(arms[1],weapon_id,rig.materials)
-		gun.find_child("Glove",true,false).hide()
+		for hand in gun.find_children("*Hand","Node3D",true,false):
+			hand.hide()
 		for fingers in gun.find_children("Digits*","Node3D",true,false):
 			fingers.hide()
 		gun.position = Vector3(.36,-.4,.73)
@@ -64,6 +66,7 @@ func setup(id: int,peer: Dictionary,pos: Vector3,pvp: bool) -> void:
 
 	for blade_name in ["BladeL","BladeR"]:
 		blades.append(guns[2].find_child(blade_name,true,false))
+		blade_rest.append(blades.back().transform)
 	bubble = MeshInstance3D.new()
 	bubble.mesh = SphereMesh.new()
 	bubble.position.y = 1.
@@ -98,7 +101,7 @@ func sync(d: Dictionary) -> void:
 		position = dest
 	yaw = d.yaw
 	pitch = d.pitch
-	slot = int(d.slot)
+	slot = clampi(int(d.slot),0,2)
 	hp = d.hp
 	dash = d.dash
 	downed = d.downed
@@ -132,7 +135,8 @@ func _physics_process(dt: float) -> void:
 	arms[1].rotation.x = -pitch-kick*2.
 	arms[1].rotation.y = sin(slash*7.5)*1.8
 	for i in 2:
-		blades[i].rotation.y = (-1 if i else 1)*.4*smoothstep(.1,.24,slash)
+		var angle := .4*smoothstep(.1,.24,slash) if slash>0 else .18+.05*sin(age*5.)
+		blades[i].transform = blade_rest[i].rotated_local(Vector3.UP,(-1 if i else 1)*angle)
 	for i in 3:
 		guns[i].visible = i==(2 if slash>0 else slot)
 
@@ -140,5 +144,5 @@ func hurt(power: float,origin: Vector3) -> void:
 	NetManager.relay({k="hurt",dmg=power,p=NetManager.pack(origin)},uid)
 
 func take_hit(amount: float,_force: Vector3,crit: bool,finisher: bool) -> void:
-	var weapon := "剪刀斩" if finisher else ("订书机" if NetManager.game.player.slot else "自动铅笔")
+	var weapon := "剪刀斩" if finisher else ("订书霰弹" if NetManager.game.player.slot else "自动铅笔")
 	NetManager.relay({k="hit_p",target=uid,dmg=amount,crit=crit,weapon=weapon,from=NetManager.pack(NetManager.game.player.position)},uid)

@@ -181,7 +181,7 @@ func _draw() -> void:
 		"help":
 			panel(Rect2(230,56,820,606),W,10)
 			words("操作说明",640,124,54,Y,12,true)
-			var rows := [["W A S D  /  鼠标","移动  /  瞄准"],["空格  /  Shift","跳跃  /  冲刺"],["鼠标左键  /  R","射击 / 换弹（无限备弹）"],["1、2  /  滚轮","切换武器"],["F  /  鼠标右键","剪刀斩击杀必掉急救箱"],["Q  /  E","角色技能"],["Esc","暂停与设置"]]
+			var rows := [["W A S D  /  鼠标","移动  /  瞄准"],["空格  /  Shift","跳跃  /  冲刺"],["鼠标左键  /  R","射击 / 换弹（无限备弹）"],["1、2、3 / 滚轮","切换武器（剪刀左键斩击）"],["F  /  鼠标右键","剪刀斩击杀必掉急救箱"],["Q  /  E","角色技能"],["Esc","暂停与设置"]]
 			for i in rows.size():
 				draw_line(Vector2(268,218+i*50),Vector2(1008,218+i*50),Color("adc6db"),2)
 				words(rows[i][0],438,195+i*50,23,B)
@@ -365,7 +365,7 @@ func combat() -> void:
 	for i in 3:
 		var active := i==(2 if p.slash_time>.32 else p.slot)
 		slant(997+i*88,635,86,23,Y if active else K)
-		words(["[1] 自动铅笔","[2] 订书机","[F] 剪刀斩"][i],1043+i*88,646,13,K if active else W)
+		words(["[1] 自动铅笔","[2] 订书霰弹","[3] 双刃剪刀"][i],1043+i*88,646,13,K if active else W)
 
 func field(node: LineEdit,rect: Rect2,value: String,limit: int) -> void:
 	node.position = rect.position

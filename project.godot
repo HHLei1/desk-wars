@@ -35,6 +35,7 @@ skill={"deadzone":0.5,"events":[Object(InputEventKey,"physical_keycode":81),Obje
 reload={"deadzone":0.5,"events":[Object(InputEventKey,"physical_keycode":82)]}
 pencil={"deadzone":0.5,"events":[Object(InputEventKey,"physical_keycode":49)]}
 stapler={"deadzone":0.5,"events":[Object(InputEventKey,"physical_keycode":50)]}
+scissors={"deadzone":0.5,"events":[Object(InputEventKey,"physical_keycode":51)]}
 pause={"deadzone":0.5,"events":[Object(InputEventKey,"physical_keycode":4194305)]}
 shoot={"deadzone":0.5,"events":[Object(InputEventMouseButton,"button_index":1)]}
 slash={"deadzone":0.5,"events":[Object(InputEventMouseButton,"button_index":2),Object(InputEventKey,"physical_keycode":70)]}

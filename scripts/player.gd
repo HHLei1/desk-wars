@@ -58,11 +58,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x*GameState.sensitivity)
 		camera.rotation.x = clampf(camera.rotation.x-event.relative.y*GameState.sensitivity,-1.48,1.48)
 	if event.is_action_pressed("cycle"):
-		switch(1-slot)
+		switch((slot+1)%3)
 
 func switch(next: int) -> void:
 	if slot != next:
 		slot = next
+		rig.reset_action()
 		rig.pose(slot,bob,0.,slash_time)
 		reload_time = 0
 		recoil = 0.6
@@ -83,7 +84,7 @@ func _physics_process(dt: float) -> void:
 
 func play_frame(dt: float) -> void:
 	if actions.has("cycle"):
-		switch(1-slot)
+		switch((slot+1)%3)
 	fire_time -= dt
 	dash_cooldown -= dt
 	dash_time -= dt
@@ -108,6 +109,8 @@ func play_frame(dt: float) -> void:
 		switch(0)
 	if pressed("stapler"):
 		switch(1)
+	if pressed("scissors"):
+		switch(2)
 	if pressed("slash") and slash_time <= 0:
 		slash()
 	if reload_time > 0:
@@ -121,6 +124,10 @@ func play_frame(dt: float) -> void:
 	var trigger := touch_fire or actions.has("fire")
 	if Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or not NetManager.game.hud.touch.enabled():
 		trigger = trigger or (Input.is_action_pressed("shoot") if slot == 0 else pressed("shoot"))
+	if slot == 2:
+		if trigger and not wait_release and slash_time <= 0:
+			slash()
+		return
 	if pressed("reload") or GameState.ammo[slot] == 0:
 		if GameState.ammo[slot]<GameState.capacity(slot):
 			reload_length = GameState.GUNS[slot][5]/(1.35 if GameState.sticker == GameState.QUICK else 1.0)
@@ -145,7 +152,8 @@ func move(dt: float) -> void:
 			guard = 2.5
 		else:
 			immunity = 0.35
-			GameState.ammo[slot] = mini(GameState.capacity(slot),GameState.ammo[slot]+6)
+			if slot != 2:
+				GameState.ammo[slot] = mini(GameState.capacity(slot),GameState.ammo[slot]+6)
 	if (skill and GameState.hero == 0) or (pressed("dash") and dash_cooldown <= 0):
 		dash_dir = dir.normalized() if input.length()>0 else -basis.z
 		dash_time = 0.2 if skill else 0.15
@@ -240,6 +248,8 @@ func multiplier() -> float:
 func slash() -> void:
 	NetManager.relay({k="p_slash",p=NetManager.pack(position)})
 	slash_time = 0.65
+	rig.reset_action()
+	rig.pose(slot,bob,0.,slash_time)
 	Shot.cross_cut(rig.blades,.21)
 	reload_time = 0
 	AudioManager.play("snip")

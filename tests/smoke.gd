@@ -86,7 +86,13 @@ func _ready() -> void:
 	await wait_frames(3)
 	Input.action_release("shoot")
 	assert(GameState.ammo[1]==5 and game.player.rig.muzzle.light_energy>0)
-	await wait_frames(34)
+	await wait_frames(15)
+	var weapon := game.player.rig
+	var pump_rest: Transform3D = weapon.rest_transforms[weapon.pump]
+	var palm_rest: Transform3D = weapon.rest_transforms[weapon.hands[1]]
+	var rack := weapon.pump.position-pump_rest.origin
+	assert(rack.z>.1 and rack.is_equal_approx(weapon.hands[1].position-palm_rest.origin))
+	await wait_frames(19)
 	await key(KEY_F)
 	assert(game.player.slash_time>0 and game.player.rig.guns[2].visible)
 	await shot("snip_combat")
@@ -214,10 +220,49 @@ func check_upgrades() -> void:
 		mob.position = Vector3(17,0,-16)
 	hero.position = Vector3(0,.05,10)
 	hero.camera.rotation.x = -.09
-	hero.slash()
-	await shot("snip",9)
+	await key(KEY_1)
+	for n in [0,1]:
+		var id := "rifle" if n==0 else "shotgun"
+		await shot(id+"_stance")
+		GameState.ammo[n] -= 1
+		await key(KEY_R)
+		while hero.reload_time/hero.reload_length > (.465 if n==0 else .43):
+			await wait_frames(1)
+		await shot(id+"_reload",1)
+		var rig := hero.rig
+		var mag := rig.mags[n]
+		assert(mag.transform != rig.rest_transforms[mag])
+		while hero.reload_time>0:
+			await wait_frames(1)
+		await wait_frames(7)
+		for part in [mag,rig.hands[n],rig.bolt,rig.cover,rig.pump]:
+			assert(part.transform.is_equal_approx(rig.rest_transforms[part]))
+		await key(KEY_2)
+	await key(KEY_3)
+	assert(hero.slot==2 and hero.rig.guns[2].visible)
+	await key(KEY_R)
+	assert(hero.reload_time==0 and GameState.ammo_text(2)=="近战/∞")
+	await shot("scissors_stance")
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.pressed = true
+	Input.parse_input_event(mouse)
+	await wait_frames(3)
+	mouse.pressed = false
+	Input.parse_input_event(mouse)
+	assert(hero.slash_time>0)
+	await shot("snip",6)
 	await shot("pinch",6)
 	await wait_frames(26)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	for expected in [0,1,2,0]:
+		var wheel := InputEventMouseButton.new()
+		wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+		wheel.pressed = true
+		get_viewport().push_input(wheel,true)
+		await wait_frames(2)
+		assert(hero.slot==expected)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hero.camera.rotation.x = -.29
 	hero.switch(1)
 	await shot("stapler",6)

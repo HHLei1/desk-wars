@@ -38,7 +38,7 @@ func max_hp() -> float:
 	return HEROES[hero][1] + (30 if sticker == MEDIC else 0)
 
 func ammo_text(slot: int) -> String:
-	return "%d/∞"%ammo[slot]
+	return "近战/∞" if slot == 2 else "%d/∞"%ammo[slot]
 
 func capacity(slot: int) -> int:
 	return GUNS[slot][4] + (3 if slot == 1 and sticker == DOUBLE else 0)
